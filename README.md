@@ -1,5 +1,7 @@
 # knowledge-semantics
 
+**方案三图：** [技术架构层次图](https://github.com/kongbu0621/llm-wiki-core/blob/5d82616379cd354108c252b6d31c2199084d4b96/docs/ARCHITECTURE_MAPS.md#architecture) · [public 仓库关系图](https://github.com/kongbu0621/llm-wiki-core/blob/5d82616379cd354108c252b6d31c2199084d4b96/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/5d82616379cd354108c252b6d31c2199084d4b96/docs/ARCHITECTURE_MAPS.md#route)。统一图源由 llm-wiki-core 保存；此链接固定本次评审版本，两库实现与接入仍待交付。
+
 通用知识语义组件，计划提供语义定义的版本管理、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
 
 它要解决的问题是：**怎样让人、应用和 AI 对“一个概念是什么意思、结论适用于什么条件、依据哪一版材料、变化会影响哪里”使用一致且可核对的表示。**
