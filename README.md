@@ -1,6 +1,6 @@
 # knowledge-semantics
 
-**公共组件视图三图（覆盖八个 public 仓库）：** [技术架构层次图](https://github.com/kongbu0621/llm-wiki-core/blob/d8b944c8711d293fd8354b2c93fa7dcf0fae1d74/docs/ARCHITECTURE_MAPS.md#architecture) · [public 仓库关系图](https://github.com/kongbu0621/llm-wiki-core/blob/d8b944c8711d293fd8354b2c93fa7dcf0fae1d74/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/d8b944c8711d293fd8354b2c93fa7dcf0fae1d74/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，图一包含八个公共仓库及宿主侧职责；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
+**公共组件视图三图（覆盖八个 public 仓库）：** [架构与数据存储总图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#architecture) · [public 仓库关系图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，图一将八个公共仓库、宿主侧职责以及数据库/文件存储合在一张图中；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
 
 通用知识语义组件，计划提供语义定义的版本管理、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
 
