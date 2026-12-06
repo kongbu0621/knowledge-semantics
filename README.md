@@ -1,12 +1,42 @@
 # knowledge-semantics
 
-**公共组件视图三图（7 个公共组件及 2 个宿主侧角色）：** [架构与数据存储总图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#architecture) · [知识库组件协作关系图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，协作图明确七个公共组件与宿主应用、经验内容库的分工，架构图另说明数据库／文件存储归属；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
+**知识库三图（协作图含 7 个 Public 组件与 2 个 Private 仓库）：** [架构与数据存储总图](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/ARCHITECTURE_MAPS.md#architecture) · [知识库组件协作关系图](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，协作图明确七个公共组件与两个私有应用／内容仓库的分工，架构图另说明数据库／文件存储归属；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
 
 通用知识语义组件，计划提供语义定义的版本管理、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
 
 它要解决的问题是：**怎样让人、应用和 AI 对“一个概念是什么意思、结论适用于什么条件、依据哪一版材料、变化会影响哪里”使用一致且可核对的表示。**
 
 **当前状态：设计与仓库初始化阶段（2026-12-05）· 计划以 Python 库交付 · [MIT 许可](LICENSE)。** 当前仅有说明与初始化文件，尚无可安装实现、稳定 API 或已验证的应用接入。下文描述目标职责和建设顺序，不代表功能已经可用。
+
+<!-- knowledge-collaboration:start -->
+## 知识库相关仓库协作关系
+
+本知识库由 **7 个 Public 组件仓库 + 2 个 Private 应用／内容仓库**协作。下图与职责表列出这 9 个仓库；私有仓库链接需要相应访问权限，公共组件可由其他宿主独立复用。
+
+实线表示已有接口或机制；虚线按文字标明计划接入或按需组合。箭头表示调用或委托，结果通过对应接口返回。图中包含目标职责，已有组件接口不代表工作台已经完成全部接入或部署；两个新组件仍待实现。
+
+[![知识库相关仓库协作关系图：7 个 Public 组件与 2 个 Private 仓库](https://raw.githubusercontent.com/kongbu0621/llm-wiki-core/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/diagrams/knowledge-repositories.svg)](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/diagrams/knowledge-repositories.png?raw=true)
+
+[高清原图（点击放大）](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/diagrams/knowledge-repositories.png?raw=true) · [详细协作说明](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/ARCHITECTURE_MAPS.md#repositories) · [Mermaid 图源](https://github.com/kongbu0621/llm-wiki-core/blob/3a5fb3c35dffb09598d8182ee730a32daf24c349/docs/diagrams/knowledge-repositories.mmd)
+
+打开高清原图后，可点击图片切换适合窗口与原始尺寸，再滚动查看细节；也可保存到本地图片查看器缩放。
+
+### 各仓库的职责和作用
+
+| 类型 | 仓库 | 职责与边界 |
+| --- | --- | --- |
+| Private | [knowledge-intake-workbench](https://github.com/kongbu0621/knowledge-intake-workbench) | 业务宿主：材料、阅读、搜索、编辑、权限、任务策略、质量验收、采用与发布；提供模型、内容、语义查询及存储适配 |
+| Private | [engineering-experience](https://github.com/kongbu0621/engineering-experience) | 保存经验正文、成功与失败案例、适用条件、证据和 Git 修订；经验收录不自动完成 K 准入 |
+| Public | [llm-wiki-core](https://github.com/kongbu0621/llm-wiki-core) | 待实现：组织获准证据、生成草稿候选、组装与检查引用、提出绑定基础修订的更新提案；候选由宿主保存和采用 |
+| Public | [knowledge-semantics](https://github.com/kongbu0621/knowledge-semantics) | 待实现：定义版本、概念关系、证据关联、血缘及影响查询；具体含义与采用规则由业务层定义 |
+| Public | [domain-operational-knowledge-core（K）](https://github.com/kongbu0621/domain-operational-knowledge-core) | 正式运行知识的审查、生效、采用、反馈、修订与退役；按需接入，不是普通阅读的前置 |
+| Public | [control-production-plane（P）](https://github.com/kongbu0621/control-production-plane) | 生产目标、任务尝试、执行协调、验收和接续；已有 K、Local Hand、Ledger 适配，不据此推断工作台生产链已接通 |
+| Public | [infra-local-hand](https://github.com/kongbu0621/infra-local-hand) | 获准机器任务的执行、状态、结果与封存证据；可以经 P 或由应用按需直接委托 |
+| Public | [infra-model-runtime](https://github.com/kongbu0621/infra-model-runtime) | 模型服务配置、调用身份、协议、用量、预算、取消及恢复；不接管业务质量和发布决定 |
+| Public | [infra-artifact-ledger](https://github.com/kongbu0621/infra-artifact-ledger) | 准确内容、稳定身份、不可变版本、来源与读写回执；不决定知识是否生效 |
+
+经验库保存经验正文，Wiki 核心生成整理候选，K 管理正式运行知识生命周期，三者各有职责。具体业务语义由业务层定义，语义组件提供通用机制；P 与 Local Hand 按需使用，普通阅读与编辑不必经过它们。9 个仓库不意味着 9 个数据库：各组件通过明确接口操作所属记录，并引用准确内容版本。
+<!-- knowledge-collaboration:end -->
 
 ## 语义在什么地方定义
 
