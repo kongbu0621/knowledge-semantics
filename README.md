@@ -1,6 +1,6 @@
 # knowledge-semantics
 
-**公共组件视图三图（覆盖八个 public 仓库）：** [架构与数据存储总图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#architecture) · [public 仓库关系图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/8f4835e7d29b14e0031e571c3259947a1db4d3e5/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，图一将八个公共仓库、宿主侧职责以及数据库/文件存储合在一张图中；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
+**公共组件视图三图（7 个公共组件及 2 个宿主侧角色）：** [架构与数据存储总图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#architecture) · [知识库组件协作关系图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#repositories) · [技术路线图](https://github.com/kongbu0621/llm-wiki-core/blob/59d0807accef2fb8e38b759f6ef874fd405f3a99/docs/ARCHITECTURE_MAPS.md#route)。公共图源由 llm-wiki-core 保存，协作图明确七个公共组件与宿主应用、经验内容库的分工，架构图另说明数据库／文件存储归属；应用的完整仓库总图由宿主维护。此链接固定本次评审版本，两库实现与接入仍待交付。
 
 通用知识语义组件，计划提供语义定义的版本管理、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
 
@@ -52,7 +52,6 @@
 | [infra-local-hand](https://github.com/kongbu0621/infra-local-hand) | 执行获准任务，返回状态和证据 | 可经应用提供结果来源；本仓不执行机器操作，关联记录不授予执行权限 |
 | 业务应用、工作台或 Agent | 管理内容、权限、任务、编辑、采用与发布 | 提供业务定义、当前授权和存储适配，将查询结果用于阅读、整理与影响检查 |
 | 业务领域定义或定义包 | 拥有术语、关系含义、适用条件和业务约束 | 使用本组件表达并管理指定版本；多个应用可复用，但不能静默追随新含义 |
-| [local-llm-cross-platform-benchmark](https://github.com/kongbu0621/local-llm-cross-platform-benchmark) | 保存限定条件下的模型实测、质量与性能记录及可复现依据 | 可提供选型与评价参考；硬件性能、任务质量及生产资格分别验证，专用接入尚未实现 |
 
 **与 Wiki 核心的依赖保持单向。** 通用语义合同在本仓定义，Wiki 核心消费该合同；本仓不导入 Wiki 核心，也不依赖任何私有应用。完整存储、索引和查询实现通过明确接口组合，避免轻量合同被迫带入全部基础设施。
 
