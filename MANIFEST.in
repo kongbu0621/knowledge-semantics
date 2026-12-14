@@ -1,0 +1,4 @@
+include examples/trace.py
+include docs/*.md
+include docs/diagrams/KNOWLEDGE_DIAGRAMS.md
+include docs/diagrams/knowledge-*.mmd docs/diagrams/knowledge-*.svg

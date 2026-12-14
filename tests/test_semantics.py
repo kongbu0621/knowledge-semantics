@@ -1,4 +1,5 @@
 from dataclasses import FrozenInstanceError, replace
+from hashlib import sha256
 from itertools import combinations, permutations
 from unittest import TestCase
 
@@ -27,6 +28,13 @@ class TestRecords(TestCase):
             else:
                 with self.assertRaises(ValueError):
                     Evidence.extract(A, DATA, i, j)
+
+    def test_extract_validates_the_whole_original(self):
+        # verify() also calls extract(), so compare with an independent digest.
+        self.assertEqual(E.digest, sha256(DATA).hexdigest())
+        for data in (b"\xff" + DATA[1:], DATA[:-1] + b"\xc2"):
+            with self.subTest(data=data), self.assertRaises(ValueError):
+                Evidence.extract(A, data, E.start, E.end)
 
     def test_identity_and_exact_bytes(self):
         self.assertEqual(E.quote, "中\r\n🌿")
@@ -89,6 +97,18 @@ class TestRecords(TestCase):
                 self.assertEqual(impact((root,), claim.links()), Impact((target,), (), 2))
         # A plain relation may still have a self-loop.
         self.assertEqual(impact((A,), (Relation(A, "cites", A),)), Impact((), (), 1))
+
+    def test_shared_excerpt_reaches_each_claim_and_page_once(self):
+        first = Claim(Ref("claim", "1", "1"), "note", (), (E,))
+        second = Claim(Ref("claim", "2", "1"), "note", (), (E, replace(E, source=B)))
+        page = Ref("page", "p", "1")
+        links = first.links() + second.links() + (
+            Relation(first.ref, "depends", page), Relation(second.ref, "depends", page))
+        self.assertEqual(impact((A,), links), Impact((first.ref, second.ref, page), (), 5))
+        self.assertEqual(impact((B,), links), Impact((second.ref, page), (), 5))
+        self.assertEqual(impact((B, A), links[::-1]), impact((A,), links))
+        with self.assertRaises(ValueError):
+            check_sources(first.evidence + second.evidence)
 
     def test_impact_is_directional_and_scoped(self):
         edges = (Relation(A, "supports", B), Relation(A, "related", D),
