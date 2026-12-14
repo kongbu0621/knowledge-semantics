@@ -72,6 +72,24 @@ class TestRecords(TestCase):
         with self.assertRaises(ValueError):
             replace(old, conditions=("",))
 
+    def test_claim_cannot_be_its_own_input(self):
+        definitions = (Definition(C, "colour"), Definition(D, "daylight"))
+        evidence = (E, replace(E, source=B))
+        for ref in (A, B, C, D):
+            with self.subTest(ref=ref), self.assertRaises(ValueError):
+                Claim(replace(ref), "note", definitions, evidence)
+
+    def test_claim_impact_preserves_distinct_references(self):
+        # Change just the version, namespace or key, respectively.
+        refs = (A, B, C, replace(A, key="green"))
+        for target, source, term in permutations(refs, 3):
+            claim = Claim(target, "note", (Definition(term, "colour"),),
+                          (replace(E, source=source),))
+            for root in (source, term):
+                self.assertEqual(impact((root,), claim.links()), Impact((target,), (), 2))
+        # A plain relation may still have a self-loop.
+        self.assertEqual(impact((A,), (Relation(A, "cites", A),)), Impact((), (), 1))
+
     def test_impact_is_directional_and_scoped(self):
         edges = (Relation(A, "supports", B), Relation(A, "related", D),
                  Relation(B, "depends", C), Relation(C, "cites", B))

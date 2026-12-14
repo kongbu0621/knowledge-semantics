@@ -96,8 +96,12 @@ class Claim:
         check_sources(self.evidence)
         if not self.evidence:
             raise ValueError("a claim requires evidence")
-        if len({d.ref for d in self.definitions}) != len(self.definitions):
+        definition_refs = {d.ref for d in self.definitions}
+        if len(definition_refs) != len(self.definitions):
             raise ValueError("conflicting definitions")
+        # A self-edge would hide the claim when impact() excludes its roots.
+        if self.ref in definition_refs or any(e.source == self.ref for e in self.evidence):
+            raise ValueError("claim must be distinct from its inputs")
 
     def links(self) -> tuple["Relation", ...]:
         edges = [Relation(d.ref, "depends", self.ref) for d in self.definitions]
