@@ -29,6 +29,21 @@ class TestRecords(TestCase):
                 with self.assertRaises(ValueError):
                     Evidence.extract(A, DATA, i, j)
 
+    def test_repeated_text_keeps_selected_byte_range(self):
+        phrase = "五月开花。"
+        prefix = (phrase + "\r\n间隔🌿\n").encode()
+        data = prefix + phrase.encode()
+        # Derive the two positions from the input, without searching by text
+        # or relying on verify(), which calls extract() again.
+        ranges = ((len(prefix), len(data)), (0, len(phrase.encode())))
+        excerpts = tuple(Evidence.extract(A, data, i, j) for i, j in ranges)
+        self.assertEqual(tuple((e.start, e.end) for e in excerpts), ranges)
+        for i, j in ranges:
+            Evidence(A, sha256(data).hexdigest(), i, j, phrase).verify(A, data)
+        claim = Claim(D, "note", (), excerpts)
+        self.assertEqual(claim.evidence, excerpts)
+        self.assertEqual(claim.links(), (Relation(A, "cites", D),))
+
     def test_extract_validates_the_whole_original(self):
         # verify() also calls extract(), so compare with an independent digest.
         self.assertEqual(E.digest, sha256(DATA).hexdigest())
