@@ -1,8 +1,8 @@
 from dataclasses import FrozenInstanceError, replace
-from itertools import combinations
+from itertools import combinations, permutations
 from unittest import TestCase
 
-from knowledge_semantics import Claim, Definition, Evidence, Ref, Relation, check_sources, impact
+from knowledge_semantics import Claim, Definition, Evidence, Impact, Ref, Relation, check_sources, impact
 
 
 A = Ref("note", "blue", "1")
@@ -83,3 +83,44 @@ class TestRecords(TestCase):
         self.assertEqual(impact((A,), edges).edge_count, 4)
         with self.assertRaises(ValueError):
             Relation(A, "typo", C)
+
+    def test_same_bytes_across_distinct_versions(self):
+        # A second identity is still a distinct source for lineage. Its
+        # overlapping bytes must agree if it names the same complete content.
+        left = Evidence.extract(A, DATA, 0, 10)
+        right = Evidence.extract(B, DATA, 6, 11)
+        other = Evidence.extract(C, DATA, 1, 4)
+        claim = Claim(D, "note", (), (right, other, left))
+        self.assertEqual(tuple(edge.source for edge in claim.links()), (B, C, A))
+        for source in (A, B, C):
+            self.assertEqual(impact((source,), claim.links()).affected, (D,))
+        wrong = replace(right, quote="🌸a")
+        with self.assertRaises(ValueError):
+            check_sources((wrong, other, left))
+        with self.assertRaises(ValueError):
+            replace(claim, evidence=(left, other, wrong))
+        # A different content digest may legitimately have different text.
+        revised = Evidence.extract(B, DATA.replace("🌿".encode(), "🌸".encode()), 6, 11)
+        check_sources((revised, left))
+
+    def test_stable_source_digest_and_nested_ranges(self):
+        # Nested excerpts must not move the comparison frontier backwards.
+        data = b"abcdefghi"
+        excerpts = tuple(Evidence.extract(A, data, i, j) for i, j in
+                         ((0, 7), (1, 3), (2, 6), (6, 8), (8, 9)))
+        for parts in permutations(excerpts):
+            check_sources(parts)
+            with self.assertRaises(ValueError):
+                check_sources(tuple(replace(e, quote="xh") if e.start == 6 else e for e in parts))
+        with self.assertRaises(ValueError):
+            check_sources((excerpts[0], replace(excerpts[-1], digest="0" * 64)))
+
+    def test_impact_result_is_an_immutable_snapshot(self):
+        observed = impact((A, C), (Relation(A, "depends", B),))
+        self.assertEqual(observed, Impact((B,), (C,), 1))
+        for changes in (dict(affected=[B]), dict(unobserved=[C]), dict(affected=("b",)),
+                        dict(affected=(B, B)), dict(unobserved=(B,)), dict(edge_count=True),
+                        dict(edge_count=0), dict(edge_count=-1)):
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                replace(observed, **changes)
+        self.assertEqual(impact((), ()), Impact((), (), 0))

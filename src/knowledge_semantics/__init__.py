@@ -93,12 +93,11 @@ class Claim:
             raise ValueError("claim reference required")
         _text(self.text)
         _items(self.definitions, Definition)
-        _items(self.evidence, Evidence)
+        check_sources(self.evidence)
         if not self.evidence:
             raise ValueError("a claim requires evidence")
         if len({d.ref for d in self.definitions}) != len(self.definitions):
             raise ValueError("conflicting definitions")
-        check_sources(self.evidence)
 
     def links(self) -> tuple["Relation", ...]:
         edges = [Relation(d.ref, "depends", self.ref) for d in self.definitions]
@@ -110,20 +109,27 @@ class Claim:
 def check_sources(evidence: tuple[Evidence, ...]) -> None:
     """Check consistency of excerpts without asserting that originals were verified."""
     _items(evidence, Evidence)
-    latest = {}
-    for e in sorted(evidence, key=lambda item: item.start):
-        old = latest.get(e.source)
-        if old is not None:
-            if old.digest != e.digest:
-                raise ValueError("conflicting source version")
-            overlap = min(old.end, e.end) - e.start
+    # Identity determines provenance. The full-content digest determines
+    # which excerpts must agree, even across different source identities.
+    digests = {}
+    for e in evidence:
+        if digests.setdefault(e.source, e.digest) != e.digest:
+            raise ValueError("conflicting source version")
+
+    # Keep the furthest-reaching excerpt in each digest group. Encode each
+    # quote just once, including when many short excerpts nest in a long one.
+    previous, previous_raw = None, b""
+    for e in sorted(evidence, key=lambda item: (item.digest, item.start)):
+        raw = e.quote.encode()
+        if previous is not None and previous.digest == e.digest:
+            overlap = min(previous.end, e.end) - e.start
             if overlap > 0:
-                offset = e.start - old.start
-                if old.quote.encode()[offset:offset + overlap] != e.quote.encode()[:overlap]:
+                offset = e.start - previous.start
+                if previous_raw[offset:offset + overlap] != raw[:overlap]:
                     raise ValueError("conflicting excerpts")
-            if old.end >= e.end:
+            if previous.end >= e.end:
                 continue
-        latest[e.source] = e
+        previous, previous_raw = e, raw
 
 
 @dataclass(frozen=True, slots=True)
@@ -146,6 +152,15 @@ class Impact:
     affected: tuple[Ref, ...]
     unobserved: tuple[Ref, ...]
     edge_count: int
+
+    def __post_init__(self):
+        _items(self.affected, Ref)
+        _items(self.unobserved, Ref)
+        if not set(self.affected).isdisjoint(self.unobserved):
+            raise ValueError("unobserved roots cannot be affected")
+        # Each distinct downstream node needs at least one incoming edge.
+        if type(self.edge_count) is not int or self.edge_count < len(self.affected):
+            raise ValueError("invalid edge count")
 
 
 def impact(changed: tuple[Ref, ...], relations: tuple[Relation, ...]) -> Impact:
