@@ -95,6 +95,20 @@ class TestRecords(TestCase):
         with self.assertRaises(ValueError):
             replace(old, conditions=("",))
 
+    def test_impact_tracks_each_definition_and_its_version(self):
+        old = Definition(C, "colour", ("daylight",))
+        new = replace(old, ref=replace(C, version="2"), conditions=("any light",))
+        shared = Definition(D, "label")
+        first = Claim(Ref("claim", "flower", "1"), "blue", (shared, old), (E,))
+        second = replace(first, ref=replace(first.ref, version="2"), definitions=(new, shared))
+        links = first.links() + second.links()
+        for term, expected in ((old, (first.ref,)), (new, (second.ref,)),
+                               (shared, (first.ref, second.ref))):
+            with self.subTest(term=term.ref):
+                self.assertEqual(impact((term.ref,), links), Impact(expected, (), 6))
+                for target in expected:
+                    self.assertIn(Relation(term.ref, "depends", target), links)
+
     def test_claim_cannot_be_its_own_input(self):
         definitions = (Definition(C, "colour"), Definition(D, "daylight"))
         evidence = (E, replace(E, source=B))
