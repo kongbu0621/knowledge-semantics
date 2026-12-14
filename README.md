@@ -2,18 +2,39 @@
 
 **知识库图与说明（本仓保存）：** [九仓组件架构与数据存储](docs/ARCHITECTURE_MAPS.md#architecture) · [知识库组件协作关系图](docs/ARCHITECTURE_MAPS.md#repositories) · [六项技术如何用于各仓库](docs/ARCHITECTURE_MAPS.md#route) · [六项技术逐仓应用表](docs/TECHNICAL_ROADMAP.md#technology-usage-tables) · [数据库关系图与七张表](docs/DATABASE_MAP.md)。图示、图源和配套说明均在本仓；协作图在下方直接展示，包含 7 个 Public 组件与 2 个 Private 仓库。
 
-通用知识语义组件，计划提供语义定义的版本管理、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
+通用知识语义组件，提供语义定义的版本表示、概念与关系建模、证据关联、血缘追踪及查询机制，具体业务语义由业务层定义。
 
 它要解决的问题是：**怎样让人、应用和 AI 对“一个概念是什么意思、结论适用于什么条件、依据哪一版材料、变化会影响哪里”使用一致且可核对的表示。**
 
-**当前状态：设计与仓库初始化阶段（2026-12-05）· 计划以 Python 库交付 · [MIT 许可](LICENSE)。** 当前仅有说明与初始化文件，尚无可安装实现、稳定 API 或已验证的应用接入。下文描述目标职责和建设顺序，不代表功能已经可用。
+**Python 3.11+ · 0.1.0a1 源码候选 · [MIT 许可](LICENSE)**
+
+可独立表示版本化定义、条件、候选主张和准确原文，查询给定关系集内的影响范围。API 仍在试用，未发布到包索引。[安装与示例](#quickstart) · [接口与验证](docs/SEMANTICS_V1.md)
+
+<a id="quickstart"></a>
+
+## 安装与示例
+
+在仓库根目录使用 Python 3.11 或更高版本。源码示例和测试仅依赖标准库。
+
+```sh
+PYTHONPATH=src python3 -BS examples/trace.py
+PYTHONPATH=src python3 -BS -m unittest discover -s tests -v
+```
+
+示例从原文提取“五月开花”，核对原件，再查询定义变化会影响哪一版报告。要在独立环境使用本库，可从当前检出安装。构建时需提供 [pyproject.toml](pyproject.toml) 中指定的构建依赖。
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install .
+.venv/bin/python -I examples/trace.py
+```
 
 <!-- knowledge-collaboration:start -->
 ## 知识库相关仓库协作关系
 
 本知识库由 **7 个 Public 组件仓库 + 2 个 Private 应用／内容仓库**协作。下图与职责表列出这 9 个仓库；私有仓库链接需要相应访问权限，公共组件可由其他宿主独立复用。
 
-实线表示已有接口或机制；虚线按文字标明计划接入或按需组合。箭头表示调用或委托，结果通过对应接口返回。图中包含目标职责，已有组件接口不代表工作台已经完成全部接入或部署；两个新组件仍待实现。
+实线表示已有接口或机制；虚线按文字标明计划接入或按需组合。箭头表示调用或委托，结果通过对应接口返回。图中包含目标职责，已有组件接口不代表工作台已经完成全部接入或部署；图中的计划状态保留绘制时点，当前代码范围见首版建设表。
 
 [![知识库相关仓库协作关系图：7 个 Public 组件与 2 个 Private 仓库](docs/diagrams/knowledge-repositories.svg)](https://github.com/kongbu0621/knowledge-semantics/raw/5f49ace3cc8603d90b8e86b87a0fe4e62904fb41/docs/diagrams/knowledge-repositories.png)
 
@@ -27,8 +48,8 @@
 | --- | --- | --- |
 | Private | [knowledge-intake-workbench](https://github.com/kongbu0621/knowledge-intake-workbench) | 业务宿主：材料、阅读、搜索、编辑、权限、任务策略、质量验收、采用与发布；提供模型、内容、语义查询及存储适配 |
 | Private | [engineering-experience](https://github.com/kongbu0621/engineering-experience) | 保存经验正文、成功与失败案例、适用条件、证据和 Git 修订；经验收录不自动完成 K 准入 |
-| Public | [llm-wiki-core](https://github.com/kongbu0621/llm-wiki-core) | 待实现：组织获准证据、生成草稿候选、组装与检查引用、提出绑定基础修订的更新提案；候选由宿主保存和采用 |
-| Public | [knowledge-semantics](https://github.com/kongbu0621/knowledge-semantics) | 待实现：定义版本、概念关系、证据关联、血缘及影响查询；具体含义与采用规则由业务层定义 |
+| Public | [llm-wiki-core](https://github.com/kongbu0621/llm-wiki-core) | 组织获准证据、生成草稿候选、组装与检查引用、提出绑定基础修订的更新提案；候选由宿主保存和采用 |
+| Public | [knowledge-semantics](https://github.com/kongbu0621/knowledge-semantics) | 定义版本、概念关系、证据关联、血缘及影响查询；具体含义与采用规则由业务层定义 |
 | Public | [domain-operational-knowledge-core（K）](https://github.com/kongbu0621/domain-operational-knowledge-core) | 正式运行知识的审查、生效、采用、反馈、修订与退役；按需接入，不是普通阅读的前置 |
 | Public | [control-production-plane（P）](https://github.com/kongbu0621/control-production-plane) | 生产目标、任务尝试、执行协调、验收和接续；已有 K、Local Hand、Ledger 适配，不据此推断工作台生产链已接通 |
 | Public | [infra-local-hand](https://github.com/kongbu0621/infra-local-hand) | 获准机器任务的执行、状态、结果与封存证据；可以经 P 或由应用按需直接委托 |
@@ -54,7 +75,7 @@
 
 ## 它解决什么问题
 
-| 使用者的问题 | 本组件计划承担的职责 |
+| 使用者的问题 | 本组件的目标职责 |
 | --- | --- |
 | 同一个词在不同业务里意思一样吗？ | 标识定义所属领域及版本，保留条件和差异，避免仅按名称合并 |
 | 页面、材料、结论之间是什么关系？ | 区分导航关联、语义关系、证据支持与生成依赖，不把一种关系当成另一种 |
@@ -69,7 +90,7 @@
 
 ## 与其他组件的关系
 
-以下为目标协作关系，**本仓尚未完成这些接入**。表中的职责关系不表示所有组件都是必须安装的依赖；其他公共组件首页也分别说明各自的接入状态和边界。
+以下为目标协作关系。Wiki 核心候选使用本库的定义、证据和主张。本库可独立运行，其他组件的接入状态由各仓库记录。
 
 | 组件或角色 | 主要职责 | 与本仓的关系与边界 |
 | --- | --- | --- |
@@ -121,18 +142,14 @@
 
 | 建设项 | 首批验收重点 | 当前状态 |
 | --- | --- | --- |
-| 轻量语义合同 | 概念、关系、主张、条件与准确证据引用可表达，结构和版本明确 | 待实现 |
-| 定义版本与业务接入 | 同名异义不混淆，版本变化不静默改写旧解释 | 待实现 |
-| 关系与血缘查询 | 区分支持、关联及依赖，影响范围和查询覆盖可说明 | 待实现 |
+| 轻量语义合同 | 概念、关系、主张、条件与准确证据引用可表达，结构和版本明确 | 首版内存合同已验证 |
+| 定义版本区分 | 同名异义不混淆，版本变化不静默改写旧解释 | 首版内存合同已验证 |
+| 关系与血缘查询 | 区分支持、关联及依赖，影响范围和查询覆盖可说明 | 首版内存合同已验证 |
 | 宿主存储与恢复接缝 | 所有权明确，实际记录可保存、读回及恢复，陈旧投影可识别 | 待实现与验收 |
-| Wiki 核心及应用消费 | 准确传递所用定义版本和证据，查询结果不绕过原采用规则 | 待接入与验收 |
+| Wiki 核心及应用消费 | 准确传递所用定义版本和证据，查询结果不绕过原采用规则 | Wiki 候选已隔离验证，完整业务采用规则由宿主验收 |
 
 本体可以作为业务定义的组织方式，从少量有用概念和关系开始；完整 OWL 推理、图数据库、图谱检索和企业级治理流程是按需评估的扩展，不是首版必需依赖。
 
 本组件不训练模型，不提供通用业务真值，不替代知识审查、账号权限、页面编辑或生产执行。确定性检查通过只能说明满足所检查的合同，不能证明业务陈述必然正确。
-
-## 开始了解
-
-目前可从本 README 的分层说明、职责表与数据归属评估接入边界；还没有安装命令、可运行示例或稳定公共 API。后续将随实现补齐接口、独立使用示例和对应验收证据，并分别标明代码能力、验证范围及实际应用接入状态。
 
 本项目采用 [MIT License](LICENSE)。

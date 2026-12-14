@@ -2,7 +2,7 @@
 
 本文保存知识库组件的架构、协作、技术及存储视图。本仓包含独立的图源、SVG、高清 PNG 和配套文字说明，导航与放大链接均访问本仓版本。**核心范围为 7 个 Public 组件与 2 个 Private 应用／内容仓库，共 9 仓；图一另用通用角色表示设计、工程与业务上下文。工作台另保留 13 仓生态参考图，两种范围分别标明。** **这是目标设计与实现顺序的说明，不是能力全部交付或部署成功的证明。**
 
-两个新公共组件当前仍处于设计与初始化阶段；文中的“已有”指集成宿主的源码基础，不代表本仓提供工作台，也不代表某个部署已经升级。关系图是接口协作图，不是安装依赖清单。箭头旁的文字说明其含义；虚线用于经宿主适配、可选能力、参考或验收约束，不代表所有虚线都有相同运行状态。
+图中计划状态保留绘制时点。当前[轻量语义合同](SEMANTICS_V1.md)和 Wiki 核心已有源码候选。文中的“已有”指集成宿主的源码基础，不代表本仓提供工作台，也不代表某个部署已经升级。关系图是接口协作图，不是安装依赖清单。箭头旁的文字说明其含义；虚线用于经宿主适配、可选能力、参考或验收约束，不代表所有虚线都有相同运行状态。
 
 <a id="architecture"></a>
 ## 图一：九仓组件架构与数据存储（含支撑和业务上下文）
@@ -56,15 +56,15 @@
 | --- | --- | --- |
 | Private | [knowledge-intake-workbench](https://github.com/kongbu0621/knowledge-intake-workbench) | 业务宿主：材料、阅读、搜索、编辑、权限、任务策略、质量验收、采用与发布；提供模型、内容、语义查询及存储适配 |
 | Private | [engineering-experience](https://github.com/kongbu0621/engineering-experience) | 保存经验正文、成功与失败案例、适用条件、证据和 Git 修订；经验收录不自动完成 K 准入 |
-| Public | [llm-wiki-core](https://github.com/kongbu0621/llm-wiki-core) | 待实现：组织获准证据、生成草稿候选、组装与检查引用、提出绑定基础修订的更新提案；候选由宿主保存和采用 |
-| Public | [knowledge-semantics](https://github.com/kongbu0621/knowledge-semantics) | 待实现：定义版本、概念关系、证据关联、血缘及影响查询；具体含义与采用规则由业务层定义 |
+| Public | [llm-wiki-core](https://github.com/kongbu0621/llm-wiki-core) | 组织获准证据、生成草稿候选、组装与检查引用、提出绑定基础修订的更新提案；候选由宿主保存和采用 |
+| Public | [knowledge-semantics](https://github.com/kongbu0621/knowledge-semantics) | 定义版本、概念关系、证据关联、血缘及影响查询；具体含义与采用规则由业务层定义 |
 | Public | [domain-operational-knowledge-core（K）](https://github.com/kongbu0621/domain-operational-knowledge-core) | 正式运行知识的审查、生效、采用、反馈、修订与退役；按需接入，不是普通阅读的前置 |
 | Public | [control-production-plane（P）](https://github.com/kongbu0621/control-production-plane) | 生产目标、任务尝试、执行协调、验收和接续；已有 K、Local Hand、Ledger 适配，不据此推断工作台生产链已接通 |
 | Public | [infra-local-hand](https://github.com/kongbu0621/infra-local-hand) | 获准机器任务的执行、状态、结果与封存证据；可以经 P 或由应用按需直接委托 |
 | Public | [infra-model-runtime](https://github.com/kongbu0621/infra-model-runtime) | 模型服务配置、调用身份、协议、用量、预算、取消及恢复；不接管业务质量和发布决定 |
 | Public | [infra-artifact-ledger](https://github.com/kongbu0621/infra-artifact-ledger) | 准确内容、稳定身份、不可变版本、来源与读写回执；不决定知识是否生效 |
 
-新库之间计划保持唯一明确的代码依赖方向：**llm-wiki-core → knowledge-semantics 的轻量合同**。完整语义查询、内容存储与模型调用通过宿主端口组合，不将整套基础设施变成核心库的强制依赖。专用 Wiki 协作尚未验收，不能从箭头推断已集成。
+两个候选包之间只有一条代码依赖，方向为 **llm-wiki-core → knowledge-semantics 的轻量合同**。完整语义查询、内容存储与模型调用通过宿主端口组合，不将整套基础设施变成核心库的强制依赖。候选包已在隔离环境组合验证，实际部署由各宿主另行验收。
 
 经验内容库保存正文，Wiki 核心生成候选，K 管理正式运行知识生命周期。P 和 Local Hand 按需使用，普通阅读与编辑不必经过它们。数据库属于存储设施，组件数量不决定数据库数量；新增语义记录与生成依据的恢复合同随首次持久写入交付。
 
@@ -79,7 +79,7 @@
 
 [打开高清原图，点击放大](https://github.com/kongbu0621/knowledge-semantics/raw/5f49ace3cc8603d90b8e86b87a0fe4e62904fb41/docs/diagrams/knowledge-technical-roadmap.png) · [沿线阅读六种实际用法、存储归属与交付说明](TECHNICAL_ROADMAP.md) · [Mermaid 图源](diagrams/knowledge-technical-roadmap.mmd)
 
-实线表示设计中的实现、应用或结果消费职责；虚线表示支撑、材料或按需关系，具体以线上文字为准。这里的连线不表示已经集成，也不是安装依赖。模型、内容和完整语义查询经宿主端口组合，公共组件不依赖私有工作台。Wiki 和语义组件仍待实现。
+实线表示设计中的实现、应用或结果消费职责；虚线表示支撑、材料或按需关系，具体以线上文字为准。这里的连线不表示已经集成，也不是安装依赖。模型、内容和完整语义查询经宿主端口组合，公共组件不依赖私有工作台。图中扩展能力的进度应与首版内存合同分开判断。
 
 [数据库关系图与七张逐仓表](DATABASE_MAP.md)从 D1～D7 存储展开 25 条关系，区分管理者与经接口使用方；原交付流程图保留作流程参考。同名节点重复出现不增加数据库实例，共用 SQLite 也不授予任意跨表写入权限。
 
