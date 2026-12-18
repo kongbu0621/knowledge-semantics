@@ -36,6 +36,18 @@ linked = edges + (Relation(extra, "related", report),)
 result = impact((extra,), linked)
 assert result.affected == () and result.unobserved == ()
 
+# 输入记录和使用该记录的主张同时变化。
+roots = (old, claim.ref)
+batch = impact(roots, linked)
+assert batch.affected == (report,) and batch.unobserved == ()
+assert batch.edge_count == 3  # 包含不传播的 related
+assert batch == impact(roots[::-1], linked[::-1])
+targets = {root: set(impact((root,), linked).affected) for root in roots}
+assert targets[old] == {claim.ref, report}
+assert targets[claim.ref] == {report}
+assert (targets[old] | targets[claim.ref]) - set(roots) == set(batch.affected)
+assert impact((old, claim.ref, report), linked).affected == ()
+
 # 文字相同，出现位置和证据身份仍需分开。
 record = Ref("record", "D", "1")
 twice = raw + raw
@@ -55,7 +67,19 @@ else:
     raise AssertionError("accepted another version with identical bytes")
 ```
 
-最后一次查询返回两个空元组。C 在快照中出现过，通向报告的唯一边不传播影响。此时无法据此判定 C 和旧结论没有分歧。`unobserved` 只记录输入根中未出现的对象，不能度量全库覆盖。
+只给 C 且仅有普通关联时，查询的两个结果元组均为空。C 在快照中出现过，通向报告的唯一边不传播影响。此时无法据此判定 C 和旧结论没有分歧。`unobserved` 只记录输入根中未出现的对象，不能度量全库覆盖。
+
+<a id="multiple-roots"></a>
+
+## 同时变化时，谁需要复核
+
+沿用上面的 A → 主张 → 报告。只查 A，返回主张和报告。把主张也列为起点，`affected` 只剩报告。三个对象都列为起点时，即使依赖边一条没少，`affected` 也为空。调用方若只保留返回的下游，就会漏记直接变化的对象。
+
+- 单列直接变化的准确版本，保留在快照中未见的起点。合并查询返回的是所有可达对象去掉**全部起点**，无法从中恢复每个起点的贡献。
+- 需要解释触发原因时，可像例中那样在同一快照上逐个起点核对，保留“起点 → 可达对象”。例如报告只需列一次，却有两个触发起点。可达性不说明存在直接边，更不表示两份独立观测。需要展示路径时再核对实际关系及原始摘录。
+- `edge_count` 统计传入的全部关系，包括普通关联和其他分支。不可将它用作传播次数、已检查的证据条数或覆盖率分母。
+
+**反向复核。** 取三个节点，九个有向位置（含自环）各选 `depends` 或 `related`，遍历 512 个快照与 7 种非空起点组合。每次从起点集合出发，连续三次把已到达节点经 `depends` 指向的对象加入集合，最后去掉全部起点。源码和安装包各 3,584 次与 `impact` 一致，反转起点和边的顺序也一致。若直接合并逐起点结果却忘记去掉整批起点，1,824 次会多报，其中 792 次合并查询本应返回空的下游集合。这些计数只针对上述构造，不代表实际数据的发生率。未见起点另见前面的 C 例。
 
 ## 两种变化分开处理
 
