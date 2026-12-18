@@ -59,6 +59,26 @@ assert left.quote == right.quote and left.start != right.start
 pair = Claim(Ref("claim", "pair", "1"), left.quote, (), (left, right))
 assert pair.evidence == (left, right)
 assert pair.links() == (Relation(record, "cites", pair.ref),)
+# 只改第二段，第一段的字节、坐标和来源标识都保持。
+from knowledge_semantics import check_sources
+
+different = raw + "样地甲六月开花。".encode()
+same_quote = Evidence.extract(record, different, 0, len(raw))
+assert same_quote.quote == left.quote and same_quote.digest != left.digest
+check_sources((left,))  # 单条描述内部一致，尚未对照独立原件。
+try:
+    left.verify(record, different)
+except ValueError as error:
+    assert str(error) == "source, version, digest or quote does not match"
+else:
+    raise AssertionError("accepted changes outside the excerpt")
+try:
+    check_sources((left, same_quote))
+except ValueError as error:
+    assert str(error) == "conflicting source version"
+else:
+    raise AssertionError("accepted two full digests for one source version")
+
 try:
     piece.verify(new, raw)
 except ValueError:
@@ -68,6 +88,14 @@ else:
 ```
 
 只给 C 且仅有普通关联时，查询的两个结果元组均为空。C 在快照中出现过，通向报告的唯一边不传播影响。此时无法据此判定 C 和旧结论没有分歧。`unobserved` 只记录输入根中未出现的对象，不能度量全库覆盖。
+
+<a id="excerpt-scope"></a>
+
+## 摘录没变时还要核对什么
+
+D 的两份临时副本中，第一段完全相同，第二段的月份不同。例中故意沿用同一版本标识，`check_sources` 会拒绝这两份互相冲突的描述。只有第一条描述时，单靠一致性检查发现不了原件的变化。调用方须按原身份独立取得完整字节，再用 `verify` 核对。只有摘录时应保留“全件未核”的状态，不把摘录的摘要当作全件摘要。
+
+核过全件只说明原件与记录相符。若调用方仅选了第一段，第二段不因经过校验就成为已选依据。核对时分别保留全件身份、选段的原件坐标和真正引用的范围。原件不可用、同一版本内容矛盾、另有新版本是三种情况。最后一种可以单独比较新旧内容，不能用新件覆盖旧件。
 
 <a id="multiple-roots"></a>
 
