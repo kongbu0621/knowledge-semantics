@@ -12,20 +12,22 @@
 
 边由输入指向使用者。`depends`、`cites`、`supports` 参与传播。`supports` 表示调用方已经提供这种关系，库不据此证明主张正确。`related` 只建立关联，不传播。多条摘录可以折成同一条来源边，必须保留原始摘录才能查到各个区间和反例。
 
+下文的调查 A、记录 A 和笔记 A 是三份不同材料，分别使用 `survey`、`record` 和 `note` 命名空间。汇总示例时按完整的 `Ref` 识别来源和主张。同一来源版本须对应同一份原件，同一主张版本也须保留其原有正文、定义和有序证据。
+
 ## 一份新观测不一定在旧关系图中
 
-记录 A 第一版写“样地甲五月开花”。报告采用了这条记录。A 后来修订，独立观测 C 又给出不同月份。下面的代码只查依赖，不判定哪次观测准确。安装本库或按[源码示例](../README.md#quickstart)设置导入路径即可运行。
+调查 A 第一版写“样地甲五月开花”。报告采用了这条记录。A 后来修订，独立观测 C 又给出不同月份。下面的代码只查依赖，不判定哪次观测准确。安装本库或按[源码示例](../README.md#quickstart)设置导入路径即可运行。
 
 ```python
 from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
 
-old = Ref("record", "A", "1")
-new = Ref("record", "A", "2")
+old = Ref("survey", "A", "1")
+new = Ref("survey", "A", "2")
 extra = Ref("record", "C", "1")
 raw = "样地甲五月开花。".encode()
 piece = Evidence.extract(old, raw, 0, len(raw))
 piece.verify(old, raw)
-claim = Claim(Ref("claim", "flower", "1"), piece.quote, (), (piece,))
+claim = Claim(Ref("claim", "plot", "1"), piece.quote, (), (piece,))
 report = Ref("report", "spring", "1")
 edges = claim.links() + (Relation(claim.ref, "depends", report),)
 
@@ -268,30 +270,30 @@ for other, reason in (
 
 ## 一条主张在两个版本里出现，哪些位置需要复核
 
-某条主张引用了记录 A。报告第 2 版和第 3 版的正文完全相同，都写了两次“五月开花。”。第 2 版只有第一处采用了这条主张，第 3 版两处都采用了它。三处采用位置由调用方分别记录，无法从正文反推。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
+某条主张引用了笔记 A。报告第 2 版和第 3 版的正文完全相同，都写了两次“五月开花。”。第 2 版只有第一处采用了这条主张，第 3 版两处都采用了它。三处采用位置由调用方分别记录，无法从正文反推。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
 
 ```python
 from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
 
-a = Ref("record", "A", "1")
+a = Ref("note", "A", "1")
 line = "五月开花。".encode()
 e = Evidence.extract(a, line, 0, len(line))
-claim = Claim(Ref("claim", "flower", "1"), e.quote, (), (e,))
+claim = Claim(Ref("claim", "month", "1"), e.quote, (), (e,))
 v2, v3 = (Ref("report", "spring", n) for n in ("2", "3"))
 texts = {r: line + b"\n\n" + line for r in (v2, v3)}
 # 这些位置由调用方核定。仅凭文字相同不能建立依赖。
 uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
 
-def check_positions(rows, reports):
+def check_positions(claim, rows, reports):
     if len(set(rows)) != len(rows):
         raise ValueError("duplicate placement")
     found = tuple(Evidence.extract(r, reports[r], i, j) for r, i, j in rows)
     if any(item.quote != claim.text for item in found):
         raise ValueError("unexpected claim text")
-    return found
+    return claim, found
 
 # 在采用时留存。复核时从原记录取回，不能用待查清单重建。
-recorded = check_positions(uses, texts)
+recorded = check_positions(claim, uses, texts)
 for i, j, reason in (
     (17, 33, "invalid source or byte range"),
     (-15, 32, "invalid source or byte range"),
@@ -299,7 +301,7 @@ for i, j, reason in (
     (17, 29, "unexpected claim text"),
 ):
     try:
-        check_positions(uses[:2] + ((v3, i, j),), texts)
+        check_positions(claim, uses[:2] + ((v3, i, j),), texts)
     except ValueError as error:
         assert str(error) == reason
     else:
@@ -320,17 +322,19 @@ assert set(result.affected) == {claim.ref, v2, v3}
 
 # 按原记录顺序核对回读结果。这里只查询 A，三处都应列入。
 review = tuple(row for row in uses if row[0] in result.affected)
-assert check_positions(review, texts) == recorded
-assert check_positions(review[:-1], texts) != recorded
+assert check_positions(claim, review, texts) == recorded
+assert check_positions(claim, review[:-1], texts) != recorded
 swapped = ((v2, 17, 32),) + review[1:]
-assert check_positions(swapped, texts) != recorded
+assert check_positions(claim, swapped, texts) != recorded
 changed = {v2: texts[v2], v3: line + b"\r\n" + line}
-assert check_positions(review, changed) != recorded
+assert check_positions(claim, review, changed) != recorded
+revised = Claim(Ref("claim", "month", "2"), claim.text, (), (e,))
+assert check_positions(revised, review, texts) != recorded
 ```
 
-这里的三处位置以报告各自的正文为准，与记录 A 的原文区间分开。把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
+这里的三处位置以报告各自的正文为准，与笔记 A 的原文区间分开。把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
 
-逐处核对文字还会漏掉三种差异。少列第 3 版的第二处，剩下的位置仍然都有效。把第 2 版的引用移到第二处，仍能读到同一句话。只改两句之间的换行，位置和引文都不变，全件摘要却已改变。比较采用时留存的有序 `Evidence` 和回读结果才能发现这些变化。若原采用清单缺失，只能说明现有位置能否定位，无法确认是否漏记或错配。
+逐处核对文字还会漏掉四种差异。少列第 3 版的第二处，剩下的位置仍然都有效。把第 2 版的引用移到第二处，仍能读到同一句话。只改两句之间的换行，位置和引文都不变，全件摘要却已改变。换用同文的新版主张，连报告摘要也不会变。复核时须一并比对采用时留存的 `Claim` 和各处有序的 `Evidence`。原采用清单缺失时，无法确认是否漏记或错配。原始笔记仍须另行读回，用 `verify` 核实。
 
 若新版删掉了其中一次引用，先核实剩下的引用再构造新版的关系。只要还用到该主张，仍保留对应的依赖边。保留旧版及其原位置。若某版仅作过比较，是否使用尚不清楚，单列待核，不从关系图中缺边推断它从未使用。
 
