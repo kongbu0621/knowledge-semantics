@@ -145,6 +145,40 @@ assert line.quote == "五月开花。" and line.digest == prefix.digest
 2. **独立新增来源。** 从调用方给出的明确范围中另找候选。比对对象、属性、适用条件、计量单位、事件发生时间和记录时间。月份不同可能来自不同年份或样地。时间基准不全时保留不确定性。未找到候选须附检查范围。
 3. **汇总。** 同一受影响对象可以去重，触发原因和摘录逐项保留。查不到资料、资料不可读、已核对但无法判断、明确反对分别表示。输入没有证据时由调用方记录缺口，不能创建空证据 `Claim`。
 
+<a id="reuse"></a>
+
+## 同一句话被引四次，怎样保留顺序
+
+A、B 两份记录的字节完全一样，各有两行“五月开花。”。一次核对按顺序使用 A 第二行、A 第一行、B 第一行，另一次又用 A 第一行。调用方需要保留四次使用及其所属判断。传给单个 `Claim` 的摘录则须互不重复。判断重复时要比较完整的 `Evidence`，仅凭引文或摘要合并会丢失位置或来源。
+
+```python
+from knowledge_semantics import Claim, Evidence, Ref, check_sources
+
+a, b = Ref("record", "A", "1"), Ref("record", "B", "1")
+data = "五月开花。\n".encode() * 2
+first = Evidence.extract(a, data, 0, 16)
+second = Evidence.extract(a, data, 16, 32)
+other = Evidence.extract(b, data, 0, 16)
+again = Evidence.extract(a, data, 0, 16)
+uses = ((second, first, other), (again,))
+claims = [Claim(Ref("claim", "flower", str(i)), "五月开花。", (), row)
+          for i, row in enumerate(uses, 1)]
+assert tuple(c.evidence for c in claims) == uses
+assert [[e.source for e in c.links()] for c in claims] == [[a, b], [a]]
+assert first == again and first != second and first != other
+assert len({e for row in uses for e in row}) == 3
+
+for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。", (), row)):
+    try:
+        build((first, second, again))
+    except ValueError as exc:
+        assert str(exc) == "duplicate item"
+    else:
+        raise AssertionError("repeated excerpt inside one input")
+```
+
+要对多次使用做一次一致性检查，可将单独构造的 `tuple(dict.fromkeys(e for row in uses for e in row))` 传给 `check_sources`。保留原有分组和位置，先按各自规则检查每次判断的输入。不得预先去重来掩盖单次判断里的重复项。图中 A 和 B 有两个身份，独立观测次数仍需查明记录的来源。
+
 ## 怎样保留组合证据
 
 例中 D 的两个位置都能定位，但只有一个来源版本。比较时分别保留摘录的身份和在判断中承担的作用，不能从一条关系边还原两个位置，也不能把两处出现当成两次独立观测。
