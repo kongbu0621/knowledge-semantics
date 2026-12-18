@@ -115,7 +115,7 @@ else:
 
 ## 变化起点都找到了，影响范围就完整吗
 
-上例把同一张三条边的图拆成两个对照。第一份保留 A 到主张、主张到报告的依赖。第二份保留 A 到主张的依赖和 C 与报告的普通关联。查询 A 时两边都观察到了 A，都能见到报告，也都只有两条边。第二份缺少主张到报告的依赖，所以只返回主张。
+上例把同一张三条边的图拆成两个对照。第一份保留 A 到主张、主张到报告的依赖。第二份保留 A 到主张的依赖和 C 与报告的普通关联。两份快照都含有 A 和报告，关系总数都是两条。查询 A 时，第二份缺少主张到报告的依赖，所以只返回主张。
 
 若第二页丢了 C 与报告的普通关联，从 A 出发仍能找到报告，单独查询 C 时它却会出现在 `unobserved` 中。示例用分页前留存的完整关系逐条核对起点、种类、终点和出现次数。仅凭总条数相同或一条路径可达，无法确认取回的是同一份完整快照。
 
@@ -200,6 +200,14 @@ assert claims[0].links() == (Relation(a, "cites", claims[0].ref),
                              Relation(b, "cites", claims[0].ref))
 assert claims[1].links() == (Relation(a, "cites", claims[1].ref),)
 assert first == again and first != second and first != other
+first.verify(a, data)
+try:
+    first.verify(b, data)
+except ValueError as exc:
+    assert str(exc) == "source, version, digest or quote does not match"
+else:
+    raise AssertionError("accepted another record with identical bytes")
+
 distinct = tuple(dict.fromkeys(e for row in uses for e in row))
 assert distinct == (second, first, other)
 check_sources(distinct)
@@ -252,6 +260,7 @@ assert shared(sentence, subject) == (0, 12)
 assert shared(sentence, sentence) == shared(sentence, whole) == (0, 21)
 assert sentence != whole
 assert shared(sentence, next_line) is None
+assert shared(next_line, sentence) is None
 assert shared(subject, read(12, 21)) is None  # 首尾相接
 assert shared(read(0, 23), read(21, len(raw))) == (21, 23)  # 仅两个换行
 
@@ -260,6 +269,8 @@ copy = Evidence.extract(v2, raw, 0, 21)
 copy.verify(v2, raw)
 for other, reason in (
     (copy, "incomparable source references"),
+    (Evidence.extract(Ref("record", "east", "1"), raw, 0, 21), "incomparable source references"),
+    (Evidence.extract(Ref("note", "south", "1"), raw, 0, 21), "incomparable source references"),
     (Evidence.extract(a, raw + b"\n", 0, 21), "conflicting source version"),
     (replace(subject, quote="北坡五月"), "conflicting excerpts"),
 ):
@@ -341,7 +352,9 @@ revised = Claim(Ref("claim", "month", "2"), claim.text, (), (e,))
 assert check_positions(revised, review, texts) != recorded
 ```
 
-这里的三处位置以报告各自的正文为准，与笔记 A 的原文区间分开。把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
+这里的三处位置以报告各自的正文为准，与笔记 A 的原文区间分开。若只读到第 3 版，可以单独核对它的两处位置。此时查询全部三处，示例中的字典会因缺少第 2 版而抛出 `KeyError`。即使两版文字相同，第 2 版的位置仍待核。
+
+把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
 
 逐处核对文字还会漏掉四种差异。少列第 3 版的第二处，剩下的位置仍然都有效。把第 2 版的引用移到第二处，仍能读到同一句话。只改两句之间的换行，位置和引文都不变，全件摘要却已改变。换用同文的新版主张，连报告摘要也不会变。复核时须一并比对采用时留存的 `Claim` 和各处有序的 `Evidence`。原采用清单缺失时，无法确认是否漏记或错配。原始笔记仍须另行读回，用 `verify` 核实。
 

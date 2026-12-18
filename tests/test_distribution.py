@@ -109,7 +109,30 @@ class TestDistribution(TestCase):
                 seen[name] = scope
 
         self.assertEqual(seen.keys(), expected.keys())
+        self.check_report_readback(seen["placements"])
         self.check_combined_examples(seen)
+
+    def check_report_readback(self, example):
+        # With identical bodies a swapped lookup can still give the right quote and digest.
+        read = example["check_positions"]
+        claim, saved = example["recorded"]
+        rows = example["review"][::-1]
+        v2, v3 = Ref("report", "spring", "2"), Ref("report", "spring", "3")
+        texts = {v2: "五月开花。\r\n五月开花。", v3: "五月开花。\n\n五月开花。\n"}
+        reports = {r: text.encode() for r, text in texts.items()}
+        expected = tuple(excerpt(r, texts[r], i, j) for r, i, j in rows)
+        self.assertEqual(read(claim, rows, reports), (claim, expected))
+
+        # A byte-identical sibling cannot stand in for a missing version.
+        for available, missing in ((v2, v3), (v3, v2)):
+            with self.subTest(available=available):
+                only = {available: example["texts"][available]}
+                subset = tuple(row for row in rows if row[0] == available)
+                positions = tuple(e for e in reversed(saved) if e.source == available)
+                self.assertEqual(read(claim, subset, only), (claim, positions))
+                with self.assertRaises(KeyError) as error:
+                    read(claim, rows, only)
+                self.assertEqual(error.exception.args, (missing,))
 
     def check_combined_examples(self, seen):
         # A shared display name must not connect otherwise independent reports.
