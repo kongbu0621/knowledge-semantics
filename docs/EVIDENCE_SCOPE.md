@@ -44,11 +44,12 @@ assert short.edge_count == through.edge_count == 2
 assert short.unobserved == through.unobserved == ()
 assert short.affected == (claim.ref,)
 assert report in through.affected and report not in short.affected
-page1 = impact((old,), claim.links())
-page2 = impact((old,), (Relation(claim.ref, "depends", report),))
+first, second = linked[:1], linked[1:]
+page1 = impact((old,), first)
+page2 = impact((old,), second)
 assert page2.unobserved == (old,)
 assert report not in page1.affected + page2.affected
-assert report in impact((old,), linked).affected
+assert report in impact((old,), first + second).affected
 
 # 输入记录和使用该记录的主张同时变化。
 roots = (old, claim.ref)
@@ -95,8 +96,8 @@ else:
 
 try:
     piece.verify(new, raw)
-except ValueError:
-    pass
+except ValueError as error:
+    assert str(error) == "source, version, digest or quote does not match"
 else:
     raise AssertionError("accepted another version with identical bytes")
 ```
@@ -188,7 +189,9 @@ claims = [Claim(Ref("claim", "flower", str(i)), "五月开花。", (), row)
 assert tuple(c.evidence for c in claims) == uses
 assert [[e.source for e in c.links()] for c in claims] == [[a, b], [a]]
 assert first == again and first != second and first != other
-assert len({e for row in uses for e in row}) == 3
+distinct = tuple(dict.fromkeys(e for row in uses for e in row))
+assert distinct == (second, first, other)
+check_sources(distinct)
 
 for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。", (), row)):
     try:
@@ -199,7 +202,7 @@ for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。",
         raise AssertionError("repeated excerpt inside one input")
 ```
 
-要对多次使用做一次一致性检查，可将单独构造的 `tuple(dict.fromkeys(e for row in uses for e in row))` 传给 `check_sources`。保留原有分组和位置，先按各自规则检查每次判断的输入。不得预先去重来掩盖单次判断里的重复项。图中 A 和 B 有两个身份，独立观测次数仍需查明记录的来源。
+先检查每次判断的输入，再用单独构造的 `distinct` 核对整批摘录的一致性。保留 `uses` 中的分组和位置，不得预先去重来掩盖单次判断里的重复项。图中 A 和 B 有两个身份，独立观测次数仍需查明记录的来源。
 
 <a id="overlap"></a>
 
@@ -208,6 +211,7 @@ for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。",
 一段记录写了样地和月份，后面才有观察结果。两次取材可以来自同一版本，指向同一位置附近，但可见的内容不同。下面先核实完整原件，再按原件的 UTF-8 字节坐标求交集。
 
 ```python
+from dataclasses import replace
 from knowledge_semantics import Evidence, Ref, check_sources
 
 a = Ref("record", "south", "1")
@@ -226,10 +230,10 @@ assert subject.quote == "南坡五月"
 assert len({e.digest for e in (sentence, subject, whole, next_line)}) == 1
 
 def shared(left, right):
+    # 同一摘录可以和自己比较。先检查描述之间是否有矛盾。
+    check_sources((left,) if left == right else (left, right))
     if left.source != right.source:
-        return None
-    if left.digest != right.digest:
-        raise ValueError("conflicting source version")
+        raise ValueError("incomparable source references")
     lo, hi = max(left.start, right.start), min(left.end, right.end)
     return (lo, hi) if lo < hi else None
 
@@ -237,12 +241,28 @@ assert shared(sentence, subject) == (0, 12)
 assert shared(sentence, sentence) == shared(sentence, whole) == (0, 21)
 assert sentence != whole
 assert shared(sentence, next_line) is None
-copy = Evidence.extract(Ref("record", "south", "2"), raw, 0, 21)
-copy.verify(copy.source, raw)
-assert shared(sentence, copy) is None
+assert shared(subject, read(12, 21)) is None  # 首尾相接
+assert shared(read(0, 23), read(21, len(raw))) == (21, 23)  # 仅两个换行
+
+v2 = Ref("record", "south", "2")
+copy = Evidence.extract(v2, raw, 0, 21)
+copy.verify(v2, raw)
+for other, reason in (
+    (copy, "incomparable source references"),
+    (Evidence.extract(a, raw + b"\n", 0, 21), "conflicting source version"),
+    (replace(subject, quote="北坡五月"), "conflicting excerpts"),
+):
+    try:
+        shared(sentence, other)
+    except ValueError as error:
+        assert str(error) == reason
+    else:
+        raise AssertionError(reason)
 ```
 
-这里的 `shared` 只比较已核实且同源同版的范围。不同版本即使逐字相同，也不在同一坐标系中直接合并。若同一版本的全件摘要有分歧，先处理来源不一致，不能归为不相交。完整包含同一句话只说明该句出现在两段中。较长摘录里的限定条件、例外和反例仍需单独阅读。
+`shared` 是示例中的辅助函数。调用方仍须独立核实原件，`check_sources` 只能发现描述之间的矛盾。不同来源或版本即使逐字相同，也不能直接比较位置。只有同源同版且区间不相交时才返回 `None`。最后两项反例故意让全件摘要或重叠字节发生冲突，两者都应报错。
+
+交集只表示共同覆盖的字节。例如 `[21, 23)` 只有两个换行，不能单独提取为有效摘录。即使完整包含同一句话，也要另读较长摘录里的限定条件、例外和反例。
 
 <a id="placements"></a>
 
@@ -261,7 +281,28 @@ v2, v3 = (Ref("report", "spring", n) for n in ("2", "3"))
 texts = {v2: line, v3: line + b"\n\n" + line}
 # 这些位置由调用方核定。仅凭文字相同不能建立依赖。
 uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
-assert all(texts[r][i:j] == line for r, i, j in uses)
+
+def check_positions(rows):
+    if len(set(rows)) != len(rows):
+        raise ValueError("duplicate placement")
+    for r, i, j in rows:
+        if Evidence.extract(r, texts[r], i, j).quote != claim.text:
+            raise ValueError("unexpected claim text")
+
+check_positions(uses)
+for i, j, reason in (
+    (17, 33, "invalid source or byte range"),
+    (-15, 32, "invalid source or byte range"),
+    (0, 15, "duplicate placement"),
+    (17, 29, "unexpected claim text"),
+):
+    try:
+        check_positions(uses[:2] + ((v3, i, j),))
+    except ValueError as error:
+        assert str(error) == reason
+    else:
+        raise AssertionError(reason)
+
 edges = tuple(Relation(claim.ref, "depends", r) for r, i, j in uses)
 try:
     impact((a,), claim.links() + edges)
@@ -277,8 +318,9 @@ assert set(result.affected) == {claim.ref, v2, v3}
 assert [row for row in uses if row[0] in result.affected] == list(uses)
 ```
 
-若新版删掉了其中一次引用，先核实剩下的引用再构造新版的关系。只要还用到该主张，仍保留对应的依赖边。保留旧版及其原位置。若某版仅作过比较，是否使用尚不清楚，单列待核，不从关系图中缺边推断它从未使用。
+这里的三处位置以报告各自的正文为准，与记录 A 的原文区间分开。把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
 
+若新版删掉了其中一次引用，先核实剩下的引用再构造新版的关系。只要还用到该主张，仍保留对应的依赖边。保留旧版及其原位置。若某版仅作过比较，是否使用尚不清楚，单列待核，不从关系图中缺边推断它从未使用。
 
 ## 怎样保留组合证据
 
