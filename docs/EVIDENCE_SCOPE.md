@@ -19,6 +19,7 @@
 调查 A 第一版写“样地甲五月开花”。报告采用了这条记录。A 后来修订，独立观测 C 又给出不同月份。下面的代码只查依赖，不判定哪次观测准确。安装本库或按[源码示例](../README.md#quickstart)设置导入路径即可运行。
 
 ```python
+from collections import Counter
 from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
 
 old = Ref("survey", "A", "1")
@@ -46,11 +47,15 @@ assert short.edge_count == through.edge_count == 2
 assert short.unobserved == through.unobserved == ()
 assert short.affected == (claim.ref,)
 assert report in through.affected and report not in short.affected
-first, second = linked[:1], linked[1:]
+
+# 把路径的两段放在不同页，页内的排列不影响查询。
+first = tuple(edge for edge in linked if edge.source == old)
+second = tuple(edge for edge in linked if edge.source != old)
 page1 = impact((old,), first)
 page2 = impact((old,), second)
 assert page2.unobserved == (old,)
 assert report not in page1.affected + page2.affected
+assert Counter(first + second) == Counter(linked)  # 对照分页前留存的完整关系
 assert report in impact((old,), first + second).affected
 
 # 输入记录和使用该记录的主张同时变化。
@@ -111,6 +116,8 @@ else:
 ## 变化起点都找到了，影响范围就完整吗
 
 上例把同一张三条边的图拆成两个对照。第一份保留 A 到主张、主张到报告的依赖。第二份保留 A 到主张的依赖和 C 与报告的普通关联。查询 A 时两边都观察到了 A，都能见到报告，也都只有两条边。第二份缺少主张到报告的依赖，所以只返回主张。
+
+若第二页丢了 C 与报告的普通关联，从 A 出发仍能找到报告，单独查询 C 时它却会出现在 `unobserved` 中。示例用分页前留存的完整关系逐条核对起点、种类、终点和出现次数。仅凭总条数相同或一条路径可达，无法确认取回的是同一份完整快照。
 
 调用方应区分已核齐的关系快照与局部结果。分页未读完、关系暂不可用或范围改变时，只列出在这次范围内能确认的影响，不从结果中消失推断原依赖已经解除。逐页查询后合并结果也可能丢失跨页路径。需要完整判断时，在同一范围和版本下核齐允许使用的关系，再计算一次。无法核齐则保留未知。
 
@@ -177,7 +184,7 @@ assert line.quote == "五月开花。" and line.digest == prefix.digest
 A、B 两份记录的字节完全一样，各有两行“五月开花。”。一次核对按顺序使用 A 第二行、A 第一行、B 第一行，另一次又用 A 第一行。调用方需要保留四次使用及其所属判断。传给单个 `Claim` 的摘录则须互不重复。判断重复时要比较完整的 `Evidence`，仅凭引文或摘要合并会丢失位置或来源。
 
 ```python
-from knowledge_semantics import Claim, Evidence, Ref, check_sources
+from knowledge_semantics import Claim, Evidence, Ref, Relation, check_sources
 
 a, b = Ref("record", "A", "1"), Ref("record", "B", "1")
 data = "五月开花。\n".encode() * 2
@@ -189,7 +196,9 @@ uses = ((second, first, other), (again,))
 claims = [Claim(Ref("claim", "flower", str(i)), "五月开花。", (), row)
           for i, row in enumerate(uses, 1)]
 assert tuple(c.evidence for c in claims) == uses
-assert [[e.source for e in c.links()] for c in claims] == [[a, b], [a]]
+assert claims[0].links() == (Relation(a, "cites", claims[0].ref),
+                             Relation(b, "cites", claims[0].ref))
+assert claims[1].links() == (Relation(a, "cites", claims[1].ref),)
 assert first == again and first != second and first != other
 distinct = tuple(dict.fromkeys(e for row in uses for e in row))
 assert distinct == (second, first, other)

@@ -23,6 +23,9 @@ def expected_examples():
     v1, v2, v3 = (Ref("report", "spring", str(i)) for i in (1, 2, 3))
     plot_text = "样地甲五月开花。"
     plot = Claim(Ref("claim", "plot", "1"), plot_text, (), (excerpt(survey, plot_text, 0, 24),))
+    citation = Relation(survey, "cites", plot.ref)
+    dependency = Relation(plot.ref, "depends", v1)
+    association = Relation(Ref("record", "C", "1"), "related", v1)
     d = Ref("record", "D", "1")
     line = "五月开花。"
     rows = "五月开花。\n五月开花。\n"
@@ -39,8 +42,10 @@ def expected_examples():
             "pair": Claim(Ref("claim", "pair", "1"), plot_text, (),
                           (excerpt(d, plot_text * 2, 0, 24), excerpt(d, plot_text * 2, 24, 48))),
             "batch": Impact((v1,), (), 3),
-            "linked": (Relation(survey, "cites", plot.ref), Relation(plot.ref, "depends", v1),
-                       Relation(Ref("record", "C", "1"), "related", v1)),
+            "new": Ref("survey", "A", "2"),
+            "edges": (citation, dependency),
+            "partial": (citation, association),
+            "linked": (citation, dependency, association),
         },
         "blank": {
             "prefix": excerpt(may, "\ufeff\r\n五月开花。", 0, 5),
@@ -95,7 +100,12 @@ class TestDistribution(TestCase):
                 name, = matches
                 self.assertNotIn(name, seen)
                 for key, value in expected[name].items():
-                    self.assertEqual(scope[key], value, key)
+                    # Only graph inputs are unordered. Preserve multiplicity and
+                    # keep evidence and adoption positions in their original order.
+                    if key in ("edges", "partial", "linked", "snapshot"):
+                        self.assertCountEqual(scope[key], value, key)
+                    else:
+                        self.assertEqual(scope[key], value, key)
                 seen[name] = scope
 
         self.assertEqual(seen.keys(), expected.keys())
@@ -109,15 +119,17 @@ class TestDistribution(TestCase):
         self.assertEqual(len({c.ref for c in claims}), len(claims))
         check_sources(tuple(dict.fromkeys(e for c in claims for e in c.evidence)))
 
-        edges = (survey["linked"] + reports["snapshot"] + survey["pair"].links()
+        pages = survey["first"] + survey["second"]
+        edges = (pages + reports["snapshot"] + survey["pair"].links()
                  + tuple(edge for c in reused for edge in c.links()))
         for source, expected in (
             (Ref("record", "B", "1"), {reused[0].ref}),
             (Ref("record", "A", "1"), {c.ref for c in reused}),
+            (Ref("record", "C", "1"), set()),  # Seen only via the non-propagating edge.
             (Ref("record", "D", "1"), {Ref("claim", "pair", "1")}),
             (Ref("survey", "A", "1"), {Ref("claim", "plot", "1"), Ref("report", "spring", "1")}),
             (Ref("note", "A", "1"), {Ref("claim", "month", "1"), Ref("report", "spring", "2"),
                                      Ref("report", "spring", "3")}),
         ):
             with self.subTest(source=source):
-                self.assertEqual(set(impact((source,), edges).affected), expected)
+                self.assertEqual(impact((source,), edges), Impact(tuple(sorted(expected)), (), 10))
