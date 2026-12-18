@@ -1,6 +1,6 @@
 # 版本、原文与影响查询
 
-[示例](../examples/trace.py) · [公开接口](../src/knowledge_semantics/__init__.py) · [回归用例](../tests/test_semantics.py)
+[示例](../examples/trace.py) · [公开接口](../src/knowledge_semantics/__init__.py) · [回归用例](../tests/test_semantics.py) · [证据关系与变化影响范围（设计稿）](EVIDENCE_SCOPE.md)
 
 | 接口 | 调用方需要提供什么 | 结果与限制 |
 | --- | --- | --- |
