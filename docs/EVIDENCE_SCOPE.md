@@ -201,6 +201,49 @@ for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。",
 
 要对多次使用做一次一致性检查，可将单独构造的 `tuple(dict.fromkeys(e for row in uses for e in row))` 传给 `check_sources`。保留原有分组和位置，先按各自规则检查每次判断的输入。不得预先去重来掩盖单次判断里的重复项。图中 A 和 B 有两个身份，独立观测次数仍需查明记录的来源。
 
+<a id="overlap"></a>
+
+## 同一原件的两个摘录能互相替代吗
+
+一段记录写了样地和月份，后面才有观察结果。两次取材可以来自同一版本，指向同一位置附近，但可见的内容不同。下面先核实完整原件，再按原件的 UTF-8 字节坐标求交集。
+
+```python
+from knowledge_semantics import Evidence, Ref, check_sources
+
+a = Ref("record", "south", "1")
+raw = "南坡五月开花。\n\n北坡六月开花。".encode()
+def read(start, end):
+    e = Evidence.extract(a, raw, start, end)
+    e.verify(a, raw)
+    return e
+
+sentence = read(0, 21)
+subject = read(0, 12)
+whole = read(0, len(raw))
+next_line = read(23, len(raw))
+check_sources((sentence, subject, whole, next_line))
+assert subject.quote == "南坡五月"
+assert len({e.digest for e in (sentence, subject, whole, next_line)}) == 1
+
+def shared(left, right):
+    if left.source != right.source:
+        return None
+    if left.digest != right.digest:
+        raise ValueError("conflicting source version")
+    lo, hi = max(left.start, right.start), min(left.end, right.end)
+    return (lo, hi) if lo < hi else None
+
+assert shared(sentence, subject) == (0, 12)
+assert shared(sentence, sentence) == shared(sentence, whole) == (0, 21)
+assert sentence != whole
+assert shared(sentence, next_line) is None
+copy = Evidence.extract(Ref("record", "south", "2"), raw, 0, 21)
+copy.verify(copy.source, raw)
+assert shared(sentence, copy) is None
+```
+
+这里的 `shared` 只比较已核实且同源同版的范围。不同版本即使逐字相同，也不在同一坐标系中直接合并。若同一版本的全件摘要有分歧，先处理来源不一致，不能归为不相交。完整包含同一句话只说明该句出现在两段中。较长摘录里的限定条件、例外和反例仍需单独阅读。
+
 <a id="placements"></a>
 
 ## 一条主张在两个版本里出现，哪些位置需要复核
