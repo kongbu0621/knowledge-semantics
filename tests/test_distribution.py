@@ -14,6 +14,45 @@ from knowledge_semantics import (
 )
 
 
+# Fixed examples, including the reviewer's interpretation of each selected passage.
+CITATIONS = (
+    ("south", "南坡五月开花。", "sentence", "支持"),
+    ("north", "北坡五月开花。", "sentence", "地点不符"),
+    ("short", "南坡五月开花。", "subject", "缺少事件"),
+)
+
+
+def scope_document():
+    """Separate this guide's top-level fences and block comments from prose."""
+    path = Path(__file__).resolve().parents[1] / "docs" / "EVIDENCE_SCOPE.md"
+    lines = path.read_text(encoding="utf-8").split("\n")
+    examples = []
+    i = 0
+    while i < len(lines):
+        start, line = i, lines[i]
+        i += 1
+        if line.lstrip().startswith("<!--"):
+            while "-->" not in lines[i - 1] and i < len(lines):
+                i += 1
+        elif match := re.fullmatch(r"( {0,3})(`{3,}|~{3,})(.*)", line):
+            indent, fence, info = match.groups()
+            close = re.compile(r" {0,3}" + fence + fence[0] + r"*[ \t]*")
+            while i < len(lines) and not close.fullmatch(lines[i]):
+                i += 1
+            if i == len(lines):
+                raise AssertionError(f"Unclosed code fence at {path}:{start + 1}")
+            if info.strip() == "python":
+                code = "\n".join(lines[start + 1:i])
+                if indent:
+                    code = re.sub(r"^ {0,%d}" % len(indent), "", code, flags=re.MULTILINE)
+                examples.append((start + 1, code))
+            i += 1
+        else:
+            continue
+        lines[start:i] = [""] * (i - start)
+    return path, "\n".join(lines), examples
+
+
 def excerpt(ref, text, start, end):
     """Compute the fixed expectations independently of Evidence.extract."""
     data = text.encode()
@@ -64,6 +103,8 @@ def expected_examples():
         "overlap": {
             "subject": excerpt(south, observation, 0, 12),
             "sentence": excerpt(south, observation, 0, 21),
+            "whole": excerpt(south, observation, 0, len(observation.encode())),
+            "next_line": excerpt(south, observation, 23, len(observation.encode())),
         },
         "placements": {
             "review": review,
@@ -85,17 +126,14 @@ class TestDistribution(TestCase):
         self.assertIn("五月开花", output.getvalue())
 
     def test_evidence_scope_examples(self):
-        document = Path(__file__).resolve().parents[1] / "docs" / "EVIDENCE_SCOPE.md"
-        text = document.read_text(encoding="utf-8")
-        examples = list(re.finditer(r"^```python\n(.*?)^```$", text, re.MULTILINE | re.DOTALL))
+        document, _, examples = scope_document()
         expected = expected_examples()
         self.assertEqual(len(examples), len(expected))
         seen = {}
-        for example in examples:
-            offset = text.count("\n", 0, example.start(1))
+        for offset, code in examples:
             with self.subTest(line=offset + 1):
                 # Keep Markdown line numbers in tracebacks and assertions under -O.
-                source = "\n" * offset + example.group(1)
+                source = "\n" * offset + code
                 scope = {}
                 exec(compile(source, str(document), "exec", optimize=0), scope)
                 matches = [k for k, fields in expected.items() if fields.keys() <= scope.keys()]
@@ -117,17 +155,43 @@ class TestDistribution(TestCase):
         self.check_adopted_claim(seen["placements"])
         self.check_combined_examples(seen)
 
+    def test_citation_table(self):
+        _, prose, _ = scope_document()
+        anchor = '<a id="citation-support"></a>'
+        self.assertEqual(prose.count(anchor), 1)
+        section = prose.split(anchor)[1].split('<a id="', 1)[0]
+        excerpts = expected_examples()["overlap"]
+        source = excerpts["whole"].source
+        first, second = excerpts["whole"].quote.split("\n\n")
+        self.assertIn(f"`{source.namespace}/{source.key}/{source.version}`", section)
+        self.assertIn(f"全文为“{first}”和“{second}”，中间隔两个换行", section)
+
+        # This fixture has four plain columns and no embedded pipes.
+        tables = [part for part in re.split(r"\n[ \t]*\n", section) if "|" in part]
+        self.assertEqual(len(tables), 1)
+        lines = tables[0].strip("\n").splitlines()
+        # A four-space indent would turn the entire table into a code block.
+        self.assertRegex(lines[0], r"^ {0,3}[^ \t]")
+        rows = []
+        for line in lines:
+            cells = line.strip().removeprefix("|").removesuffix("|").split("|")
+            rows.append([cell.strip() for cell in cells])
+        self.assertEqual(len(rows), 2 + len(CITATIONS))
+        self.assertEqual(rows[0], ["候选主张", "UTF-8 字节区间", "实际摘录", "所选片段的核对结果"])
+        self.assertEqual(len(rows[1]), 4)
+        for separator in rows[1]:
+            self.assertRegex(separator, r"^:?-+:?$")
+        for row, (key, text, piece, verdict) in zip(rows[2:], CITATIONS, strict=True):
+            item = excerpts[piece]
+            self.assertEqual(row, [text, f"`[{item.start}, {item.end})`", item.quote, verdict], key)
+
     def check_citation_scope(self, example):
         # Compare literal values. Building the expected relations with the same
         # constructor could hide a conversion from citation to support.
         source = Ref("record", "south", "1")
         links = ()
         targets = []
-        for key, text, piece in (
-            ("south", "南坡五月开花。", "sentence"),
-            ("north", "北坡五月开花。", "sentence"),
-            ("short", "南坡五月开花。", "subject"),
-        ):
+        for key, text, piece, _ in CITATIONS:
             target = Ref("claim", key, "1")
             claim = Claim(target, text, (), (example[piece],))
             self.assertEqual((claim.text, claim.evidence), (text, (example[piece],)))
