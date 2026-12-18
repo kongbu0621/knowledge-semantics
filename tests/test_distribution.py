@@ -1,6 +1,7 @@
 """Run from the checkout and again from an unpacked source distribution."""
 
 import re
+from collections import UserDict
 from contextlib import redirect_stdout
 from dataclasses import replace
 from hashlib import sha256
@@ -152,6 +153,7 @@ class TestDistribution(TestCase):
         self.assertEqual(seen.keys(), expected.keys())
         self.check_citation_scope(seen["overlap"])
         self.check_report_readback(seen["placements"])
+        self.check_report_snapshot(seen["placements"])
         self.check_adopted_claim(seen["placements"])
         self.check_combined_examples(seen)
 
@@ -218,6 +220,14 @@ class TestDistribution(TestCase):
         expected = tuple(excerpt(r, texts[r], i, j) for r, i, j in rows)
         self.assertEqual(read(claim, rows, reports), (claim, expected))
 
+        # An identical version label is local to a namespace and object.
+        for other in (replace(v3, key="autumn"), replace(v3, namespace="summary")):
+            with self.subTest(other=other):
+                pair = ((v3, 0, 15), (other, 0, 15))
+                copies = {v3: reports[v3], other: reports[v2]}
+                wanted = (excerpt(v3, texts[v3], 0, 15), excerpt(other, texts[v2], 0, 15))
+                self.assertEqual(read(claim, pair, copies), (claim, wanted))
+
         # A byte-identical sibling cannot stand in for a missing version.
         for available, missing in ((v2, v3), (v3, v2)):
             with self.subTest(available=available):
@@ -228,6 +238,38 @@ class TestDistribution(TestCase):
                 with self.assertRaises(KeyError) as error:
                     read(claim, rows, only)
                 self.assertEqual(error.exception.args, (missing,))
+
+    def check_report_snapshot(self, example):
+        read = example["check_positions"]
+        claim, saved = example["recorded"]
+        rows = example["review"][1:]
+        report = Ref("report", "spring", "3")
+
+        # Neither copy contains the claim twice. Mixing the first excerpt of
+        # one with the second of the other would make both positions look valid.
+        class Reports(UserDict):
+            def __init__(self, first, second):
+                super().__init__({report: first})
+                self.updates = iter((second, example["texts"][report]))
+                self.reads = 0
+
+            def __getitem__(self, ref):
+                body = super().__getitem__(ref)
+                self.reads += 1
+                self[ref] = next(self.updates, body)
+                return body
+
+        left = "五月开花。\n\n六月开花。".encode()
+        right = "六月开花。\n\n五月开花。".encode()
+        for order, copies in ((rows, (left, right)), (rows[::-1], (right, left))):
+            with self.subTest(order=order):
+                reports = Reports(*copies)
+                for attempt in (1, 2):
+                    with self.assertRaisesRegex(ValueError, "^unexpected claim text$"):
+                        read(claim, order, reports)
+                    self.assertEqual(reports.reads, attempt)
+                self.assertEqual(read(claim, rows, reports), (claim, saved[1:]))
+                self.assertEqual(reports.reads, 3)
 
     def check_adopted_claim(self, example):
         read = example["check_positions"]

@@ -309,6 +309,7 @@ for other, reason in (
 某条主张引用了笔记 A。报告第 2 版和第 3 版的正文完全相同，都写了两次“五月开花。”。第 2 版只有第一处采用了这条主张，第 3 版两处都采用了它。三处采用位置由调用方分别记录，无法从正文反推。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
 
 ```python
+from functools import cache
 from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
 
 a = Ref("note", "A", "1")
@@ -323,7 +324,13 @@ uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
 def check_positions(claim, rows, reports):
     if len(set(rows)) != len(rows):
         raise ValueError("duplicate placement")
-    found = tuple(Evidence.extract(r, reports[r], i, j) for r, i, j in rows)
+
+    # 同一次核对中，同一份报告的同一版本只读一次。
+    @cache
+    def original(ref):
+        return reports[ref]
+
+    found = tuple(Evidence.extract(r, original(r), i, j) for r, i, j in rows)
     if any(item.quote != claim.text for item in found):
         raise ValueError("unexpected claim text")
     return claim, found
@@ -367,6 +374,10 @@ assert check_positions(claim, review, changed) != recorded
 revised = Claim(Ref("claim", "month", "2"), claim.text, (), (e,))
 assert check_positions(revised, review, texts) != recorded
 ```
+
+同一版报告的两处引用必须来自同一份正文。假设第一份副本的两句分别写五月和六月，另一份的顺序相反。如果每核对一处都重新取件，就可能从第一份取第一句、从另一份取第二句，拼出两次“五月开花。”。任何一份副本都没有写两次。
+
+`check_positions` 每次调用按完整的 `Ref` 读取并复用该版字节。下次核对会重新读取，仍须与采用时的记录比对。如果已经发现同一版本有两份不同的正文，应保留冲突并查明原件。跨版本的一致读取由调用方保证。
 
 这里的三处位置以报告各自的正文为准，与笔记 A 的原文区间分开。若只读到第 3 版，可以单独核对它的两处位置。此时查询全部三处，示例中的字典会因缺少第 2 版而抛出 `KeyError`。即使两版文字相同，第 2 版的位置仍待核。
 
