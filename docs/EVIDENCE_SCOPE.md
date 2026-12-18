@@ -97,6 +97,36 @@ D 的两份临时副本中，第一段完全相同，第二段的月份不同。
 
 核过全件只说明原件与记录相符。若调用方仅选了第一段，第二段不因经过校验就成为已选依据。核对时分别保留全件身份、选段的原件坐标和真正引用的范围。原件不可用、同一版本内容矛盾、另有新版本是三种情况。最后一种可以单独比较新旧内容，不能用新件覆盖旧件。
 
+<a id="blank-range"></a>
+
+## 能核对到字节，摘录里就有文字吗
+
+以一行字节序标记和换行开头的观测记录为例。下列三个范围来自同一个原件，均按 UTF-8 字节计算。
+
+```python
+from knowledge_semantics import Evidence, Ref
+
+record = Ref("record", "May", "1")
+data = "\ufeff\r\n五月开花。".encode()
+prefix = Evidence.extract(record, data, 0, 5)
+prefix.verify(record, data)
+assert prefix.quote == "\ufeff\r\n"
+assert not prefix.quote.replace("\ufeff", "").strip()
+
+try:
+    Evidence.extract(record, data, 3, 5)
+except ValueError as error:
+    assert str(error) == "nonblank text required"
+else:
+    raise AssertionError("accepted CRLF alone")
+
+line = Evidence.extract(record, data, 5, len(data))
+line.verify(record, data)
+assert line.quote == "五月开花。" and line.digest == prefix.digest
+```
+
+在 0.1.0a1 中，`str.strip()` 会去掉回车和换行，保留 U+FEFF。因此，只有 CRLF 的摘录会被拒绝，前五个字节却可以通过定位与原件核对。若调用方要求摘录在排除空白和 U+FEFF 后仍有文字，可对副本做上面的判断。保留原件和原区间，不能用去掉前缀后的坐标读原件，也不能自动把下一行补作证据。即使第二行有文字，也须另核它是否回答了具体问题。
+
 <a id="multiple-roots"></a>
 
 ## 同时变化时，谁需要复核
