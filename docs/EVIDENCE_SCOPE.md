@@ -322,8 +322,14 @@ texts = {r: line + b"\n\n" + line for r in (v2, v3)}
 uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
 
 def check_positions(claim, rows, reports):
+    # 先固定本次要查的位置，取件期间不再遍历调用方的清单。
+    rows = tuple((ref, start, end) for ref, start, end in rows)
     if len(set(rows)) != len(rows):
         raise ValueError("duplicate placement")
+    reserved = {claim.ref}
+    reserved.update(edge.source for edge in claim.links())
+    if any(ref in reserved for ref, _, _ in rows):
+        raise ValueError("report identity conflict")
 
     # 同一次核对中，同一份报告的同一版本只读一次。
     @cache
@@ -350,15 +356,17 @@ for i, j, reason in (
     else:
         raise AssertionError(reason)
 
-edges = tuple(Relation(claim.ref, "depends", r) for r, i, j in uses)
+# 按已核定的采用记录建边，保留每个位置，再合并相同关系。
+adopted, placements = recorded
+edges = tuple(Relation(adopted.ref, "depends", item.source) for item in placements)
 try:
-    impact((a,), claim.links() + edges)
+    impact((a,), adopted.links() + edges)
 except ValueError as error:
     assert str(error) == "duplicate item"
 else:
     raise AssertionError("accepted duplicate relation")
 
-snapshot = claim.links() + tuple(dict.fromkeys(edges))
+snapshot = adopted.links() + tuple(dict.fromkeys(edges))
 result = impact((a,), snapshot)
 assert result.edge_count == 3
 assert set(result.affected) == {claim.ref, v2, v3}
@@ -374,6 +382,10 @@ assert check_positions(claim, review, changed) != recorded
 revised = Claim(Ref("claim", "month", "2"), claim.text, (), (e,))
 assert check_positions(revised, review, texts) != recorded
 ```
+
+本例中，报告、主张、定义和原始笔记是不同对象。报告如果误用笔记的完整 `Ref`，从笔记查影响时，报告就会被当成起点排除。若误用主张的标识，采用关系就会变成自环。因此示例在取件前检查身份。只要完整标识不同，同名报告和笔记仍可分别核对。这个检查只约束本例中不同对象的身份，`impact` 仍支持有环的关系图。
+
+一次核对只处理取件前确定的位置和顺序。假如只提交第一处，取件时有人补上另外两处，本次仍只核对第一处。要核对新增位置，须另外提交清单。采用关系从核定记录生成，回读时再把待查清单与原记录比对。
 
 同一版报告的两处引用必须来自同一份正文。假设第一份副本的两句分别写五月和六月，另一份的顺序相反。如果每核对一处都重新取件，就可能从第一份取第一句、从另一份取第二句，拼出两次“五月开花。”。任何一份副本都没有写两次。
 

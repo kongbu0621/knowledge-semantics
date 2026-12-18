@@ -154,6 +154,7 @@ class TestDistribution(TestCase):
         self.check_citation_scope(seen["overlap"])
         self.check_report_readback(seen["placements"])
         self.check_report_snapshot(seen["placements"])
+        self.check_position_snapshot(seen["placements"])
         self.check_adopted_claim(seen["placements"])
         self.check_combined_examples(seen)
 
@@ -271,6 +272,26 @@ class TestDistribution(TestCase):
                 self.assertEqual(read(claim, rows, reports), (claim, saved[1:]))
                 self.assertEqual(reports.reads, 3)
 
+    def check_position_snapshot(self, example):
+        read = example["check_positions"]
+        claim, saved = example["recorded"]
+        rows = example["review"]
+
+        class Reports(UserDict):
+            def __getitem__(self, ref):
+                pending[:] = replacement
+                return super().__getitem__(ref)
+
+        # Later edits must neither introduce duplicate uses nor turn a partial
+        # request into a match for the entire adoption record.
+        duplicate = (rows[0], rows[1], rows[1])
+        for count, replacement in ((3, rows[:1]), (3, duplicate), (3, rows[::-1]), (1, rows)):
+            with self.subTest(count=count, replacement=replacement):
+                pending = list(rows[:count])
+                reports = Reports(example["texts"])
+                self.assertEqual(read(claim, pending, reports), (claim, saved[:count]))
+                self.assertEqual(tuple(pending), replacement)
+
     def check_adopted_claim(self, example):
         read = example["check_positions"]
         rows, texts = example["review"], example["texts"]
@@ -283,6 +304,21 @@ class TestDistribution(TestCase):
                           (claim.evidence[0].source, "cites", defined.ref)])
         original = (defined, saved)
         self.assertEqual(read(defined, rows, texts), original)
+
+        # Identical text cannot make the claim, a definition or the cited
+        # original a separate adopting report.
+        for ref in (defined.ref, term.ref, defined.evidence[0].source):
+            with self.subTest(report=ref):
+                collision = (ref, 0, 15)
+                with self.assertRaisesRegex(ValueError, "^report identity conflict$"):
+                    read(defined, (collision,), {ref: defined.text.encode()})
+                # The missing first report must not mask a later identity conflict.
+                with self.assertRaisesRegex(ValueError, "^report identity conflict$"):
+                    read(defined, (rows[0], collision), {})
+        other_report = Ref("report", "A", "1")
+        body = defined.text
+        self.assertEqual(read(defined, ((other_report, 0, 15),), {other_report: body.encode()}),
+                         (defined, (excerpt(other_report, body, 0, 15),)))
 
         # Corrupt a single field without changing the identifier or report.
         self.assertNotEqual(defined, replace(defined, text="六月开花。"))
