@@ -179,6 +179,42 @@ for build in (check_sources, lambda row: Claim(claims[0].ref, "五月开花。",
 
 要对多次使用做一次一致性检查，可将单独构造的 `tuple(dict.fromkeys(e for row in uses for e in row))` 传给 `check_sources`。保留原有分组和位置，先按各自规则检查每次判断的输入。不得预先去重来掩盖单次判断里的重复项。图中 A 和 B 有两个身份，独立观测次数仍需查明记录的来源。
 
+<a id="placements"></a>
+
+## 一条主张在两个版本里出现，哪些位置需要复核
+
+某条主张引用了记录 A。报告第 2 版用到这条主张一次，第 3 版用到两次。本例只演示已知的使用关系。每个出现位置都要保留，用于逐处查证。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
+
+```python
+from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
+
+a = Ref("record", "A", "1")
+line = "五月开花。".encode()
+e = Evidence.extract(a, line, 0, len(line))
+claim = Claim(Ref("claim", "flower", "1"), e.quote, (), (e,))
+v2, v3 = (Ref("report", "spring", n) for n in ("2", "3"))
+texts = {v2: line, v3: line + b"\n\n" + line}
+# 这些位置由调用方核定。仅凭文字相同不能建立依赖。
+uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
+assert all(texts[r][i:j] == line for r, i, j in uses)
+edges = tuple(Relation(claim.ref, "depends", r) for r, i, j in uses)
+try:
+    impact((a,), claim.links() + edges)
+except ValueError as error:
+    assert str(error) == "duplicate item"
+else:
+    raise AssertionError("accepted duplicate relation")
+
+snapshot = claim.links() + tuple(dict.fromkeys(edges))
+result = impact((a,), snapshot)
+assert result.edge_count == 3
+assert set(result.affected) == {claim.ref, v2, v3}
+assert [row for row in uses if row[0] in result.affected] == list(uses)
+```
+
+若新版删掉了其中一次引用，先核实剩下的引用再构造新版的关系。只要还用到该主张，仍保留对应的依赖边。保留旧版及其原位置。若某版仅作过比较，是否使用尚不清楚，单列待核，不从关系图中缺边推断它从未使用。
+
+
 ## 怎样保留组合证据
 
 例中 D 的两个位置都能定位，但只有一个来源版本。比较时分别保留摘录的身份和在判断中承担的作用，不能从一条关系边还原两个位置，也不能把两处出现当成两次独立观测。
