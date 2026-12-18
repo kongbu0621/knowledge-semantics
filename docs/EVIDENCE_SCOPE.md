@@ -35,6 +35,24 @@ assert impact((extra,), edges).unobserved == (extra,)
 linked = edges + (Relation(extra, "related", report),)
 result = impact((extra,), linked)
 assert result.affected == () and result.unobserved == ()
+
+# 文字相同，出现位置和证据身份仍需分开。
+record = Ref("record", "D", "1")
+twice = raw + raw
+left = Evidence.extract(record, twice, 0, len(raw))
+right = Evidence.extract(record, twice, len(raw), len(twice))
+for excerpt in (left, right):
+    excerpt.verify(record, twice)
+assert left.quote == right.quote and left.start != right.start
+pair = Claim(Ref("claim", "pair", "1"), left.quote, (), (left, right))
+assert pair.evidence == (left, right)
+assert pair.links() == (Relation(record, "cites", pair.ref),)
+try:
+    piece.verify(new, raw)
+except ValueError:
+    pass
+else:
+    raise AssertionError("accepted another version with identical bytes")
 ```
 
 最后一次查询返回两个空元组。C 在快照中出现过，通向报告的唯一边不传播影响。此时无法据此判定 C 和旧结论没有分歧。`unobserved` 只记录输入根中未出现的对象，不能度量全库覆盖。
@@ -44,6 +62,20 @@ assert result.affected == () and result.unobserved == ()
 1. **同一来源修订。** 由来源持有方确认新旧版本的对应关系。用实际被依赖的旧版本查影响，保留新版本作为待比较输入。不能单靠标题相似、文本相同或记录到达顺序建立替代关系。并行有效的版本须各自保留。
 2. **独立新增来源。** 从调用方给出的明确范围中另找候选。比对对象、属性、适用条件、计量单位、事件发生时间和记录时间。月份不同可能来自不同年份或样地。时间基准不全时保留不确定性。未找到候选须附检查范围。
 3. **汇总。** 同一受影响对象可以去重，触发原因和摘录逐项保留。查不到资料、资料不可读、已核对但无法判断、明确反对分别表示。输入没有证据时由调用方记录缺口，不能创建空证据 `Claim`。
+
+## 怎样保留组合证据
+
+例中 D 的两个位置都能定位，但只有一个来源版本。比较时分别保留摘录的身份和在判断中承担的作用，不能从一条关系边还原两个位置，也不能把两处出现当成两次独立观测。
+
+下表是未来判断记录的验收例，现有依赖查询不负责得出这些结论。假设结论是“本年度样地甲在五月开花”，比较时要求年份、样地与事件均一致。
+
+| 输入变化 | 预期解释 |
+| --- | --- |
+| 记录只写“样地甲五月开花”，未给年份 | 可定位，年度待核 |
+| 另有能完整绑定这条记录的当年调查批次表 | 记录和批次表联合支持。撤下批次表后，不能保留年度判断 |
+| 批次表只对应同名样地，缺少准确的记录绑定 | 缺前提，不能按名称自动拼接 |
+| 同一条件下另有独立观测明确称整月未开花 | 保留支持组和反对组。调换顺序、复制同源摘录都不消除分歧 |
+| 新观测只记录某日未开花，或未记开花情况 | 单日观察与未记录都不能推出整月未开花 |
 
 ## 候选设计及反向检验
 
