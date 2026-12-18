@@ -268,7 +268,7 @@ for other, reason in (
 
 ## 一条主张在两个版本里出现，哪些位置需要复核
 
-某条主张引用了记录 A。报告第 2 版用到这条主张一次，第 3 版用到两次。本例只演示已知的使用关系。每个出现位置都要保留，用于逐处查证。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
+某条主张引用了记录 A。报告第 2 版和第 3 版的正文完全相同，都写了两次“五月开花。”。第 2 版只有第一处采用了这条主张，第 3 版两处都采用了它。三处采用位置由调用方分别记录，无法从正文反推。传给 `impact` 的关系则按完整的起点、关系种类和终点计一次。重复传同一条边会被拒绝，仅按主张去重又会漏掉一个版本。
 
 ```python
 from knowledge_semantics import Claim, Evidence, Ref, Relation, impact
@@ -278,18 +278,20 @@ line = "五月开花。".encode()
 e = Evidence.extract(a, line, 0, len(line))
 claim = Claim(Ref("claim", "flower", "1"), e.quote, (), (e,))
 v2, v3 = (Ref("report", "spring", n) for n in ("2", "3"))
-texts = {v2: line, v3: line + b"\n\n" + line}
+texts = {r: line + b"\n\n" + line for r in (v2, v3)}
 # 这些位置由调用方核定。仅凭文字相同不能建立依赖。
 uses = ((v2, 0, 15), (v3, 0, 15), (v3, 17, 32))
 
-def check_positions(rows):
+def check_positions(rows, reports):
     if len(set(rows)) != len(rows):
         raise ValueError("duplicate placement")
-    for r, i, j in rows:
-        if Evidence.extract(r, texts[r], i, j).quote != claim.text:
-            raise ValueError("unexpected claim text")
+    found = tuple(Evidence.extract(r, reports[r], i, j) for r, i, j in rows)
+    if any(item.quote != claim.text for item in found):
+        raise ValueError("unexpected claim text")
+    return found
 
-check_positions(uses)
+# 在采用时留存。复核时从原记录取回，不能用待查清单重建。
+recorded = check_positions(uses, texts)
 for i, j, reason in (
     (17, 33, "invalid source or byte range"),
     (-15, 32, "invalid source or byte range"),
@@ -297,7 +299,7 @@ for i, j, reason in (
     (17, 29, "unexpected claim text"),
 ):
     try:
-        check_positions(uses[:2] + ((v3, i, j),))
+        check_positions(uses[:2] + ((v3, i, j),), texts)
     except ValueError as error:
         assert str(error) == reason
     else:
@@ -315,10 +317,20 @@ snapshot = claim.links() + tuple(dict.fromkeys(edges))
 result = impact((a,), snapshot)
 assert result.edge_count == 3
 assert set(result.affected) == {claim.ref, v2, v3}
-assert [row for row in uses if row[0] in result.affected] == list(uses)
+
+# 按原记录顺序核对回读结果。这里只查询 A，三处都应列入。
+review = tuple(row for row in uses if row[0] in result.affected)
+assert check_positions(review, texts) == recorded
+assert check_positions(review[:-1], texts) != recorded
+swapped = ((v2, 17, 32),) + review[1:]
+assert check_positions(swapped, texts) != recorded
+changed = {v2: texts[v2], v3: line + b"\r\n" + line}
+assert check_positions(review, changed) != recorded
 ```
 
 这里的三处位置以报告各自的正文为准，与记录 A 的原文区间分开。把第 3 版第二处改成 `[17, 33)`，普通切片仍能读到相同的文字，`Evidence.extract` 会拒绝越界。改成 `[0, 15)` 则会重复计算第一处，须在合并关系边前识别。
+
+逐处核对文字还会漏掉三种差异。少列第 3 版的第二处，剩下的位置仍然都有效。把第 2 版的引用移到第二处，仍能读到同一句话。只改两句之间的换行，位置和引文都不变，全件摘要却已改变。比较采用时留存的有序 `Evidence` 和回读结果才能发现这些变化。若原采用清单缺失，只能说明现有位置能否定位，无法确认是否漏记或错配。
 
 若新版删掉了其中一次引用，先核实剩下的引用再构造新版的关系。只要还用到该主张，仍保留对应的依赖边。保留旧版及其原位置。若某版仅作过比较，是否使用尚不清楚，单列待核，不从关系图中缺边推断它从未使用。
 
