@@ -2,13 +2,16 @@
 
 import re
 from contextlib import redirect_stdout
+from dataclasses import replace
 from hashlib import sha256
 from io import StringIO
 from pathlib import Path
 from runpy import run_path
 from unittest import TestCase
 
-from knowledge_semantics import Claim, Evidence, Impact, Ref, Relation, check_sources, impact
+from knowledge_semantics import (
+    Claim, Definition, Evidence, Impact, Ref, Relation, check_sources, impact,
+)
 
 
 def excerpt(ref, text, start, end):
@@ -109,8 +112,36 @@ class TestDistribution(TestCase):
                 seen[name] = scope
 
         self.assertEqual(seen.keys(), expected.keys())
+        self.check_citation_scope(seen["overlap"])
         self.check_report_readback(seen["placements"])
+        self.check_adopted_claim(seen["placements"])
         self.check_combined_examples(seen)
+
+    def check_citation_scope(self, example):
+        # Compare literal values. Building the expected relations with the same
+        # constructor could hide a conversion from citation to support.
+        source = Ref("record", "south", "1")
+        links = ()
+        targets = []
+        for key, text, piece in (
+            ("south", "南坡五月开花。", "sentence"),
+            ("north", "北坡五月开花。", "sentence"),
+            ("short", "南坡五月开花。", "subject"),
+        ):
+            target = Ref("claim", key, "1")
+            claim = Claim(target, text, (), (example[piece],))
+            self.assertEqual((claim.text, claim.evidence), (text, (example[piece],)))
+            edge, = claim.links()
+            self.assertEqual((edge.source, edge.kind, edge.target), (source, "cites", target))
+            links += (edge,)
+            targets.append(target)
+
+        support = Relation(source, "supports", targets[0])
+        self.assertEqual((support.source, support.kind, support.target),
+                         (source, "supports", Ref("claim", "south", "1")))
+        self.assertNotIn(support, links)
+        for snapshot in (links, links + (support,)):
+            self.assertEqual(impact((source,), snapshot), Impact(tuple(sorted(targets)), (), len(snapshot)))
 
     def check_report_readback(self, example):
         # With identical bodies a swapped lookup can still give the right quote and digest.
@@ -133,6 +164,31 @@ class TestDistribution(TestCase):
                 with self.assertRaises(KeyError) as error:
                     read(claim, rows, only)
                 self.assertEqual(error.exception.args, (missing,))
+
+    def check_adopted_claim(self, example):
+        read = example["check_positions"]
+        rows, texts = example["review"], example["texts"]
+        claim, saved = example["recorded"]
+        term = Definition(Ref("term", "month", "1"), "开花月份", ("按事件时间",))
+        defined = replace(claim, ref=Ref("claim", "dated", "1"), definitions=(term,))
+        self.assertEqual((term.meaning, term.conditions), ("开花月份", ("按事件时间",)))
+        self.assertEqual([(e.source, e.kind, e.target) for e in defined.links()],
+                         [(term.ref, "depends", defined.ref),
+                          (claim.evidence[0].source, "cites", defined.ref)])
+        original = (defined, saved)
+        self.assertEqual(read(defined, rows, texts), original)
+
+        # Corrupt a single field without changing the identifier or report.
+        self.assertNotEqual(defined, replace(defined, text="六月开花。"))
+        other = replace(claim.evidence[0], source=Ref("note", "A", "2"))
+        for changes in (
+            dict(evidence=(other,)),
+            dict(definitions=()),
+            dict(definitions=(replace(term, meaning="登记月份"),)),
+            dict(definitions=(replace(term, conditions=("按登记时间",)),)),
+        ):
+            with self.subTest(changes=changes):
+                self.assertNotEqual(read(replace(defined, **changes), rows, texts), original)
 
     def check_combined_examples(self, seen):
         # A shared display name must not connect otherwise independent reports.
