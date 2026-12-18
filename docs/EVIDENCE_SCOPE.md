@@ -36,6 +36,20 @@ linked = edges + (Relation(extra, "related", report),)
 result = impact((extra,), linked)
 assert result.affected == () and result.unobserved == ()
 
+# 两份局部快照各缺一条边，A 和报告在两边都出现。
+partial = claim.links() + (Relation(extra, "related", report),)
+through = impact((old,), edges)
+short = impact((old,), partial)
+assert short.edge_count == through.edge_count == 2
+assert short.unobserved == through.unobserved == ()
+assert short.affected == (claim.ref,)
+assert report in through.affected and report not in short.affected
+page1 = impact((old,), claim.links())
+page2 = impact((old,), (Relation(claim.ref, "depends", report),))
+assert page2.unobserved == (old,)
+assert report not in page1.affected + page2.affected
+assert report in impact((old,), linked).affected
+
 # 输入记录和使用该记录的主张同时变化。
 roots = (old, claim.ref)
 batch = impact(roots, linked)
@@ -88,6 +102,14 @@ else:
 ```
 
 只给 C 且仅有普通关联时，查询的两个结果元组均为空。C 在快照中出现过，通向报告的唯一边不传播影响。此时无法据此判定 C 和旧结论没有分歧。`unobserved` 只记录输入根中未出现的对象，不能度量全库覆盖。
+
+<a id="partial-snapshot"></a>
+
+## 变化起点都找到了，影响范围就完整吗
+
+上例把同一张三条边的图拆成两个对照。第一份保留 A 到主张、主张到报告的依赖。第二份保留 A 到主张的依赖和 C 与报告的普通关联。查询 A 时两边都观察到了 A，都能见到报告，也都只有两条边。第二份缺少主张到报告的依赖，所以只返回主张。
+
+调用方应区分已核齐的关系快照与局部结果。分页未读完、关系暂不可用或范围改变时，只列出在这次范围内能确认的影响，不从结果中消失推断原依赖已经解除。逐页查询后合并结果也可能丢失跨页路径。需要完整判断时，在同一范围和版本下核齐允许使用的关系，再计算一次。无法核齐则保留未知。
 
 <a id="excerpt-scope"></a>
 
