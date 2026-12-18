@@ -2,6 +2,8 @@
 
 [示例](../examples/trace.py) · [公开接口](../src/knowledge_semantics/__init__.py) · [回归用例](../tests/test_semantics.py) · [证据关系与变化影响范围（设计稿）](EVIDENCE_SCOPE.md)
 
+**与 Wiki 核心的依赖方向。** 早期路线图把这项依赖列为计划。[llm-wiki-core 0.1.0a4 的包声明](https://github.com/kongbu0621/llm-wiki-core/blob/85a37fffd544c5866f398d6bf85d16cea19b84f5/pyproject.toml#L6-L9)已固定 `knowledge-semantics==0.1.0a1`。本库的[包声明](../pyproject.toml)没有反向依赖，单独核对摘录或查询给定关系集不需要安装 Wiki 核心。引用定位成功不保证引文支持结论，仍须逐条核查。
+
 | 接口 | 调用方需要提供什么 | 结果与限制 |
 | --- | --- | --- |
 | `Ref(namespace, key, version)` | 文本形式的领域、对象名和准确版本 | 三项逐字比较。不同类型的对象须分配不同命名空间。调用方负责版本唯一和保留旧内容 |
